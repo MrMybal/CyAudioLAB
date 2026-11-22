@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "name": "CyAudioLab",
+  "version": "0.1.0",
+  "defaultLocale": "en",
+  "locales": [
+    {
+      "code": "en",
+      "label": "English"
+    },
+    {
+      "code": "fr",
+      "label": "Français"
+    }
+  ],
+  "aliases": {},
+  "pages": [
+    {
+      "id": "analysis",
+      "title": "Analyze a recording",
+      "description": "Select audio, inspect its spectrum and choose an investigation tool.",
+      "section": "Investigation",
+      "order": 10,
+      "revision": "1",
+      "locale": "en",
+      "html": "<h2 id=\"selection\">Select frames, channels and frequencies<a class=\"heading-anchor\" href=\"#/en/analysis/selection\" aria-label=\"Link to Select frames, channels and frequencies\">#</a></h2><p>Drag on the waveform to select a range and click to position the playhead. The waveform and spectrogram share their time view. Frame indices begin at zero and the end of a range is exclusive. Under <strong>Analysis</strong>, select a track and a single channel, mono mix or channel difference. When using spectral tools, choose the FFT window size, hop and window function. Increase the hop or narrow the frame range to reduce the size of a spectrogram.</p>\n<p>Choose <strong>Play selection</strong> to listen. Enable a frequency band to audition the band. Use <strong>Filtered excerpt</strong> or <strong>Channel excerpt</strong> when you want a derived WAV in the case.</p>\n<h2 id=\"measurements\">Measure the signal<a class=\"heading-anchor\" href=\"#/en/analysis/measurements\" aria-label=\"Link to Measure the signal\">#</a></h2><p>Run <strong>Signal preview</strong> to store waveform, spectrum and spectrogram results. Use <strong>Spectral peaks</strong>, <strong>Welch power spectral density</strong> or <strong>Channel statistics</strong> for frequency and level measurements. <strong>Signal anomalies</strong> locates passages worth listening to, including silence, clipping and changes in level or spectrum.</p>\n<h2 id=\"forensic-tools\">Investigate structure and provenance<a class=\"heading-anchor\" href=\"#/en/analysis/forensic-tools\" aria-label=\"Link to Investigate structure and provenance\">#</a></h2><table>\n<thead>\n<tr>\n<th>Tool</th>\n<th>Evidence to examine</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Discontinuities</td>\n<td>Compare decoded positions and media timestamps with signal changes.</td>\n</tr>\n<tr>\n<td>Recording comparison</td>\n<td>Select the second audio file and review aligned, missing, added and repeated passages.</td>\n</tr>\n<tr>\n<td>Container and encoding</td>\n<td>Inspect WAV and BWF metadata or compare MP3 encoding traces. A cutoff is a clue to investigate.</td>\n</tr>\n<tr>\n<td>Least significant bits</td>\n<td>Inspect integer PCM WAV for unusual activity in the low bits.</td>\n</tr>\n<tr>\n<td>DTMF tones and ENF</td>\n<td>Locate tone symbols or compare the electrical network frequency trace to a reference at a known cadence.</td>\n</tr>\n<tr>\n<td>C2PA provenance</td>\n<td>Review manifest validation and signer trust. Select a sidecar in Options when supplied.</td>\n</tr>\n</tbody></table>\n<p>In <strong>Options</strong>, choose the auxiliary input needed for a comparison. An ENF reference JSON contains <code>cadence_seconds</code> and a <code>frequencies_hz</code> array. Use <code>null</code> for an absent reference sample.</p>\n<h2 id=\"speech\">Evaluate synthetic speech<a class=\"heading-anchor\" href=\"#/en/analysis/speech\" aria-label=\"Link to Evaluate synthetic speech\">#</a></h2><p>With ONNX Runtime enabled, open <strong>Options → Models</strong>. Install the pinned AASIST weights by downloading or importing them. Select a range containing speech and run <strong>Synthetic speech</strong>. Review the model revision, score, thresholds and any inconclusive result alongside the audio and the other evidence.</p>\n",
+      "text": "Select frames, channels and frequencies # Drag on the waveform to select a range and click to position the playhead. The waveform and spectrogram share their time view. Frame indices begin at zero and the end of a range is exclusive. Under Analysis , select a track and a single channel, mono mix or channel difference. When using spectral tools, choose the FFT window size, hop and window function. Increase the hop or narrow the frame range to reduce the size of a spectrogram. Choose Play selection to listen. Enable a frequency band to audition the band. Use Filtered excerpt or Channel excerpt when you want a derived WAV in the case. Measure the signal # Run Signal preview to store waveform, spectrum and spectrogram results. Use Spectral peaks , Welch power spectral density or Channel statistics for frequency and level measurements. Signal anomalies locates passages worth listening to, including silence, clipping and changes in level or spectrum. Investigate structure and provenance # Tool Evidence to examine Discontinuities Compare decoded positions and media timestamps with signal changes. Recording comparison Select the second audio file and review aligned, missing, added and repeated passages. Container and encoding Inspect WAV and BWF metadata or compare MP3 encoding traces. A cutoff is a clue to investigate. Least significant bits Inspect integer PCM WAV for unusual activity in the low bits. DTMF tones and ENF Locate tone symbols or compare the electrical network frequency trace to a reference at a known cadence. C2PA provenance Review manifest validation and signer trust. Select a sidecar in Options when supplied. In Options , choose the auxiliary input needed for a comparison. An ENF reference JSON contains cadence_seconds and a frequencies_hz array. Use null for an absent reference sample. Evaluate synthetic speech # With ONNX Runtime enabled, open Options → Models . Install the pinned AASIST weights by downloading or importing them. Select a range containing speech and run Synthetic speech . Review the model revision, score, thresholds and any inconclusive result alongside the audio and the other evidence.",
+      "headings": [
+        {
+          "id": "selection",
+          "text": "Select frames, channels and frequencies",
+          "level": 2
+        },
+        {
+          "id": "measurements",
+          "text": "Measure the signal",
+          "level": 2
+        },
+        {
+          "id": "forensic-tools",
+          "text": "Investigate structure and provenance",
+          "level": 2
+        },
+        {
+          "id": "speech",
+          "text": "Evaluate synthetic speech",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "evidence",
+      "title": "Save and replay a case",
+      "description": "Keep annotations, original hashes and the replay audit.",
+      "section": "Investigation",
+      "order": 20,
+      "revision": "1",
+      "locale": "en",
+      "html": "<h2 id=\"annotations\">Record your observations<a class=\"heading-anchor\" href=\"#/en/evidence/annotations\" aria-label=\"Link to Record your observations\">#</a></h2><p>In <strong>Annotations</strong>, create an annotation for a frame position or range. Give it a label and note. Select the relevant channel or channel combination and a frequency band when useful. Analysis records keep the analyzer versions, selected frames, settings and measured values.</p>\n<h2 id=\"save\">Save the manifest and its assets<a class=\"heading-anchor\" href=\"#/en/evidence/save\" aria-label=\"Link to Save the manifest and its assets\">#</a></h2><p>Choose <strong>Case actions → Save case</strong> to write a JSON manifest. Keep the audio originals at their recorded locations. The case uses paths and SHA-256 hashes to find and check these sources. Keep the <code>cyaudiolab-assets/</code> folder beside the manifest to preserve the derived excerpts and any copied C2PA sidecars.</p>\n<h2 id=\"replay\">Replay and export<a class=\"heading-anchor\" href=\"#/en/evidence/replay\" aria-label=\"Link to Replay and export\">#</a></h2><p>Reopen the saved JSON and choose <strong>Replay case</strong>. The replay checks the sources and derived files and reruns the recorded measurements. Inspect the <strong>Replay</strong> tab for expected and observed SHA-256 hashes, the status of each analysis and its differences.</p>\n<p>A difference gives the recorded value, the recalculated value and the effective tolerance. The report distinguishes a measurement mismatch from a blocked or unavailable analysis. If you cancel, the active replay stops at its next checkpoint.</p>\n<p>Use <strong>Export HTML report</strong> for a readable dossier and <strong>Export replay JSON</strong> to keep a machine-readable replay audit. Keep the JSON manifest for reopening the case.</p>\n",
+      "text": "Record your observations # In Annotations , create an annotation for a frame position or range. Give it a label and note. Select the relevant channel or channel combination and a frequency band when useful. Analysis records keep the analyzer versions, selected frames, settings and measured values. Save the manifest and its assets # Choose Case actions → Save case to write a JSON manifest. Keep the audio originals at their recorded locations. The case uses paths and SHA-256 hashes to find and check these sources. Keep the cyaudiolab-assets/ folder beside the manifest to preserve the derived excerpts and any copied C2PA sidecars. Replay and export # Reopen the saved JSON and choose Replay case . The replay checks the sources and derived files and reruns the recorded measurements. Inspect the Replay tab for expected and observed SHA-256 hashes, the status of each analysis and its differences. A difference gives the recorded value, the recalculated value and the effective tolerance. The report distinguishes a measurement mismatch from a blocked or unavailable analysis. If you cancel, the active replay stops at its next checkpoint. Use Export HTML report for a readable dossier and Export replay JSON to keep a machine-readable replay audit. Keep the JSON manifest for reopening the case.",
+      "headings": [
+        {
+          "id": "annotations",
+          "text": "Record your observations",
+          "level": 2
+        },
+        {
+          "id": "save",
+          "text": "Save the manifest and its assets",
+          "level": 2
+        },
+        {
+          "id": "replay",
+          "text": "Replay and export",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "overview",
+      "title": "CyAudioLab manual",
+      "description": "Open a recording and choose an investigation workflow.",
+      "section": "Getting started",
+      "order": 0,
+      "revision": "1",
+      "locale": "en",
+      "html": "<p>CyAudioLab examines local recordings and keeps the measurements and evidence needed to replay them. The standalone interface presents the same analysis engine available to C++ applications.</p>\n<figure data-cydoc-module=\"image\" data-cydoc-id=\"desktop\" data-config=\"{&quot;id&quot;:&quot;desktop&quot;,&quot;src&quot;:&quot;assets/workbench.png&quot;,&quot;alt&quot;:&quot;CyAudioLab displaying the waveform, spectrogram and spectrum of a generated test recording&quot;,&quot;controls&quot;:&quot;minimal&quot;}\"><img src=\"assets/workbench.png\" alt=\"CyAudioLab displaying the waveform, spectrogram and spectrum of a generated test recording\" loading=\"lazy\" decoding=\"async\"></figure><h2 id=\"open-recording\">Open a recording<a class=\"heading-anchor\" href=\"#/en/overview/open-recording\" aria-label=\"Link to Open a recording\">#</a></h2><p>Start the standalone application and select <strong>Open audio</strong>. The application displays the first 30 seconds and lists the audio streams reported by the decoder. Use <strong>Source</strong> to read the container, codec, track metadata and SHA-256. When a case contains several files, use <strong>Case actions → Select source</strong> to switch between them.</p>\n<h2 id=\"workflows\">Choose a workflow<a class=\"heading-anchor\" href=\"#/en/overview/workflows\" aria-label=\"Link to Choose a workflow\">#</a></h2><ul>\n<li><a href=\"#/en/analysis/selection\">Inspect and listen to the signal</a> with a frame or frequency selection.</li>\n<li><a href=\"#/en/analysis/forensic-tools\">Compare recordings and check provenance</a>.</li>\n<li><a href=\"#/en/evidence/replay\">Save, reopen and replay a case</a>.</li>\n</ul>\n<h2 id=\"options\">Preferences and diagnostics<a class=\"heading-anchor\" href=\"#/en/overview/options\" aria-label=\"Link to Preferences and diagnostics\">#</a></h2><p>Use <strong>Options</strong> to change the language, theme or text size. In the same tab select auxiliary files and manage the optional speech model. <strong>Diagnostics</strong> shows recent operations and errors and provides a copyable log.</p>\n",
+      "text": "CyAudioLab examines local recordings and keeps the measurements and evidence needed to replay them. The standalone interface presents the same analysis engine available to C++ applications. Open a recording # Start the standalone application and select Open audio . The application displays the first 30 seconds and lists the audio streams reported by the decoder. Use Source to read the container, codec, track metadata and SHA-256. When a case contains several files, use Case actions → Select source to switch between them. Choose a workflow # Inspect and listen to the signal with a frame or frequency selection. Compare recordings and check provenance . Save, reopen and replay a case . Preferences and diagnostics # Use Options to change the language, theme or text size. In the same tab select auxiliary files and manage the optional speech model. Diagnostics shows recent operations and errors and provides a copyable log.",
+      "headings": [
+        {
+          "id": "open-recording",
+          "text": "Open a recording",
+          "level": 2
+        },
+        {
+          "id": "workflows",
+          "text": "Choose a workflow",
+          "level": 2
+        },
+        {
+          "id": "options",
+          "text": "Preferences and diagnostics",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "languages": [],
+      "code": "",
+      "assets": [
+        "assets/workbench.png"
+      ],
+      "links": [
+        "#/en/analysis/selection",
+        "#/en/analysis/forensic-tools",
+        "#/en/evidence/replay"
+      ],
+      "kind": "media"
+    },
+    {
+      "id": "analysis",
+      "title": "Analyser un enregistrement",
+      "description": "Sélectionner l’audio, examiner le spectre et choisir un outil d’investigation.",
+      "section": "Investigation",
+      "order": 10,
+      "sourceRevision": "1",
+      "locale": "fr",
+      "html": "<h2 id=\"selection\">Sélectionner les trames, les canaux et les fréquences<a class=\"heading-anchor\" href=\"#/fr/analysis/selection\" aria-label=\"Lien vers Sélectionner les trames, les canaux et les fréquences\">#</a></h2><p>Glissez sur la forme d’onde pour sélectionner une plage et cliquez pour positionner le curseur de lecture. La forme d’onde et le spectrogramme partagent la vue temporelle. Les indices commencent à zéro et la fin d’une plage est exclue. Dans <strong>Analyse</strong>, choisissez une piste et un canal, un mixage mono ou une différence de canaux. Pour les outils spectraux, réglez la taille, le pas et la fenêtre FFT. Augmentez le pas ou réduisez la plage pour limiter la taille du spectrogramme.</p>\n<p>Choisissez <strong>Lire la sélection</strong> pour écouter. Activez une bande de fréquences pour limiter l’écoute à cette bande. Utilisez <strong>Extrait filtré</strong> ou <strong>Extrait par canal</strong> pour ajouter un WAV dérivé au dossier.</p>\n<h2 id=\"measurements\">Mesurer le signal<a class=\"heading-anchor\" href=\"#/fr/analysis/measurements\" aria-label=\"Lien vers Mesurer le signal\">#</a></h2><p>Lancez <strong>Aperçu du signal</strong> pour enregistrer la forme d’onde, le spectre et le spectrogramme. Utilisez <strong>Pics spectraux</strong>, <strong>Densité spectrale de Welch</strong> ou <strong>Statistiques par canal</strong> pour mesurer les fréquences et niveaux. <strong>Anomalies du signal</strong> repère les passages à écouter, notamment le silence, l’écrêtage et les variations de niveau ou de spectre.</p>\n<h2 id=\"forensic-tools\">Examiner la structure et la provenance<a class=\"heading-anchor\" href=\"#/fr/analysis/forensic-tools\" aria-label=\"Lien vers Examiner la structure et la provenance\">#</a></h2><table>\n<thead>\n<tr>\n<th>Outil</th>\n<th>Indices à examiner</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Discontinuités</td>\n<td>Croiser les positions décodées et les timestamps du média avec les ruptures du signal.</td>\n</tr>\n<tr>\n<td>Comparaison d’enregistrements</td>\n<td>Choisir le second fichier audio et examiner les passages alignés, manquants, ajoutés et répétés.</td>\n</tr>\n<tr>\n<td>Conteneur et encodage</td>\n<td>Lire les métadonnées WAV et BWF ou comparer les traces d’encodage MP3. Une coupure est un indice à examiner.</td>\n</tr>\n<tr>\n<td>Bits de poids faible</td>\n<td>Rechercher une activité inhabituelle dans les bits faibles d’un WAV PCM entier.</td>\n</tr>\n<tr>\n<td>Tonalités DTMF et ENF</td>\n<td>Localiser les symboles ou comparer la fréquence du réseau électrique à une référence de cadence connue.</td>\n</tr>\n<tr>\n<td>Provenance C2PA</td>\n<td>Examiner la validation du manifeste et la confiance du signataire. Sélectionner un manifeste joint dans Options lorsqu’il est fourni.</td>\n</tr>\n</tbody></table>\n<p>Dans <strong>Options</strong>, choisissez le fichier auxiliaire requis pour une comparaison. Un JSON de référence ENF comporte <code>cadence_seconds</code> et un tableau <code>frequencies_hz</code>. Utilisez <code>null</code> pour un point absent.</p>\n<h2 id=\"speech\">Évaluer une voix de synthèse<a class=\"heading-anchor\" href=\"#/fr/analysis/speech\" aria-label=\"Lien vers Évaluer une voix de synthèse\">#</a></h2><p>Lorsque ONNX Runtime est activé, ouvrez <strong>Options → Modèles</strong>. Téléchargez ou importez les poids de la version épinglée d’AASIST. Sélectionnez une plage de parole et lancez <strong>Voix de synthèse</strong>. Examinez la révision du modèle, le score, les seuils et tout résultat non concluant à la lumière de l’enregistrement et des autres indices.</p>\n",
+      "text": "Sélectionner les trames, les canaux et les fréquences # Glissez sur la forme d’onde pour sélectionner une plage et cliquez pour positionner le curseur de lecture. La forme d’onde et le spectrogramme partagent la vue temporelle. Les indices commencent à zéro et la fin d’une plage est exclue. Dans Analyse , choisissez une piste et un canal, un mixage mono ou une différence de canaux. Pour les outils spectraux, réglez la taille, le pas et la fenêtre FFT. Augmentez le pas ou réduisez la plage pour limiter la taille du spectrogramme. Choisissez Lire la sélection pour écouter. Activez une bande de fréquences pour limiter l’écoute à cette bande. Utilisez Extrait filtré ou Extrait par canal pour ajouter un WAV dérivé au dossier. Mesurer le signal # Lancez Aperçu du signal pour enregistrer la forme d’onde, le spectre et le spectrogramme. Utilisez Pics spectraux , Densité spectrale de Welch ou Statistiques par canal pour mesurer les fréquences et niveaux. Anomalies du signal repère les passages à écouter, notamment le silence, l’écrêtage et les variations de niveau ou de spectre. Examiner la structure et la provenance # Outil Indices à examiner Discontinuités Croiser les positions décodées et les timestamps du média avec les ruptures du signal. Comparaison d’enregistrements Choisir le second fichier audio et examiner les passages alignés, manquants, ajoutés et répétés. Conteneur et encodage Lire les métadonnées WAV et BWF ou comparer les traces d’encodage MP3. Une coupure est un indice à examiner. Bits de poids faible Rechercher une activité inhabituelle dans les bits faibles d’un WAV PCM entier. Tonalités DTMF et ENF Localiser les symboles ou comparer la fréquence du réseau électrique à une référence de cadence connue. Provenance C2PA Examiner la validation du manifeste et la confiance du signataire. Sélectionner un manifeste joint dans Options lorsqu’il est fourni. Dans Options , choisissez le fichier auxiliaire requis pour une comparaison. Un JSON de référence ENF comporte cadence_seconds et un tableau frequencies_hz . Utilisez null pour un point absent. Évaluer une voix de synthèse # Lorsque ONNX Runtime est activé, ouvrez Options → Modèles . Téléchargez ou importez les poids de la version épinglée d’AASIST. Sélectionnez une plage de parole et lancez Voix de synthèse . Examinez la révision du modèle, le score, les seuils et tout résultat non concluant à la lumière de l’enregistrement et des autres indices.",
+      "headings": [
+        {
+          "id": "selection",
+          "text": "Sélectionner les trames, les canaux et les fréquences",
+          "level": 2
+        },
+        {
+          "id": "measurements",
+          "text": "Mesurer le signal",
+          "level": 2
+        },
+        {
+          "id": "forensic-tools",
+          "text": "Examiner la structure et la provenance",
+          "level": 2
+        },
+        {
+          "id": "speech",
+          "text": "Évaluer une voix de synthèse",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide",
+      "revision": "46109d62a4c0"
+    },
+    {
+      "id": "evidence",
+      "title": "Enregistrer et rejouer un dossier",
+      "description": "Conserver les annotations, les empreintes d’origine et le bilan de rejeu.",
+      "section": "Investigation",
+      "order": 20,
+      "sourceRevision": "1",
+      "locale": "fr",
+      "html": "<h2 id=\"annotations\">Consigner les observations<a class=\"heading-anchor\" href=\"#/fr/evidence/annotations\" aria-label=\"Lien vers Consigner les observations\">#</a></h2><p>Dans <strong>Annotations</strong>, créez une annotation sur une position ou une plage en trames. Renseignez le libellé et la note. Indiquez le canal ou la combinaison de canaux et, au besoin, une bande de fréquences. Les analyses enregistrées conservent les versions des analyseurs, la sélection, les réglages et les valeurs mesurées.</p>\n<h2 id=\"save\">Enregistrer le manifeste et ses pièces<a class=\"heading-anchor\" href=\"#/fr/evidence/save\" aria-label=\"Lien vers Enregistrer le manifeste et ses pièces\">#</a></h2><p>Choisissez <strong>Dossier → Enregistrer le dossier</strong> pour écrire un manifeste JSON. Conservez les fichiers originaux à leurs emplacements enregistrés. Le dossier s’appuie sur les chemins et les SHA-256 pour retrouver et contrôler ses sources. Gardez le répertoire <code>cyaudiolab-assets/</code> à côté du manifeste pour conserver les extraits dérivés et les manifestes C2PA joints qui y ont été copiés.</p>\n<h2 id=\"replay\">Rejouer et exporter<a class=\"heading-anchor\" href=\"#/fr/evidence/replay\" aria-label=\"Lien vers Rejouer et exporter\">#</a></h2><p>Rouvrez le JSON enregistré et choisissez <strong>Rejouer le dossier</strong>. Le rejeu contrôle les sources et fichiers dérivés puis relance les mesures enregistrées. L’onglet <strong>Rejeu</strong> affiche les SHA-256 attendus et observés, le statut de chaque analyse et ses écarts.</p>\n<p>Chaque écart donne la valeur enregistrée, la valeur recalculée et la tolérance effective. Le bilan distingue une différence de mesure d’une analyse bloquée ou indisponible. En cas d’annulation, le rejeu actif s’arrête à son prochain point de contrôle.</p>\n<p>Choisissez <strong>Exporter le rapport HTML</strong> pour obtenir un dossier lisible et <strong>Exporter le rejeu en JSON</strong> pour conserver un bilan exploitable par un programme. Gardez le manifeste JSON pour rouvrir le dossier.</p>\n",
+      "text": "Consigner les observations # Dans Annotations , créez une annotation sur une position ou une plage en trames. Renseignez le libellé et la note. Indiquez le canal ou la combinaison de canaux et, au besoin, une bande de fréquences. Les analyses enregistrées conservent les versions des analyseurs, la sélection, les réglages et les valeurs mesurées. Enregistrer le manifeste et ses pièces # Choisissez Dossier → Enregistrer le dossier pour écrire un manifeste JSON. Conservez les fichiers originaux à leurs emplacements enregistrés. Le dossier s’appuie sur les chemins et les SHA-256 pour retrouver et contrôler ses sources. Gardez le répertoire cyaudiolab-assets/ à côté du manifeste pour conserver les extraits dérivés et les manifestes C2PA joints qui y ont été copiés. Rejouer et exporter # Rouvrez le JSON enregistré et choisissez Rejouer le dossier . Le rejeu contrôle les sources et fichiers dérivés puis relance les mesures enregistrées. L’onglet Rejeu affiche les SHA-256 attendus et observés, le statut de chaque analyse et ses écarts. Chaque écart donne la valeur enregistrée, la valeur recalculée et la tolérance effective. Le bilan distingue une différence de mesure d’une analyse bloquée ou indisponible. En cas d’annulation, le rejeu actif s’arrête à son prochain point de contrôle. Choisissez Exporter le rapport HTML pour obtenir un dossier lisible et Exporter le rejeu en JSON pour conserver un bilan exploitable par un programme. Gardez le manifeste JSON pour rouvrir le dossier.",
+      "headings": [
+        {
+          "id": "annotations",
+          "text": "Consigner les observations",
+          "level": 2
+        },
+        {
+          "id": "save",
+          "text": "Enregistrer le manifeste et ses pièces",
+          "level": 2
+        },
+        {
+          "id": "replay",
+          "text": "Rejouer et exporter",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide",
+      "revision": "7835f198b226"
+    },
+    {
+      "id": "overview",
+      "title": "Manuel CyAudioLab",
+      "description": "Ouvrir un enregistrement et choisir le parcours d’investigation.",
+      "section": "Premiers pas",
+      "order": 0,
+      "sourceRevision": "1",
+      "locale": "fr",
+      "html": "<p>CyAudioLab examine des enregistrements locaux et conserve les mesures et pièces nécessaires à leur rejeu. L’interface autonome présente le même moteur d’analyse que celui proposé aux applications C++.</p>\n<figure data-cydoc-module=\"image\" data-cydoc-id=\"desktop\" data-config=\"{&quot;id&quot;:&quot;desktop&quot;,&quot;src&quot;:&quot;assets/workbench.png&quot;,&quot;alt&quot;:&quot;CyAudioLab affiche la forme d’onde, le spectrogramme et le spectre d’un enregistrement de test généré&quot;,&quot;controls&quot;:&quot;minimal&quot;}\"><img src=\"assets/workbench.png\" alt=\"CyAudioLab affiche la forme d’onde, le spectrogramme et le spectre d’un enregistrement de test généré\" loading=\"lazy\" decoding=\"async\"></figure><h2 id=\"open-recording\">Ouvrir un enregistrement<a class=\"heading-anchor\" href=\"#/fr/overview/open-recording\" aria-label=\"Lien vers Ouvrir un enregistrement\">#</a></h2><p>Lancez l’application autonome et choisissez <strong>Ouvrir un fichier audio</strong>. L’application affiche les 30 premières secondes et liste les pistes audio signalées par le décodeur. L’onglet <strong>Source</strong> indique le conteneur, le codec, les métadonnées des pistes et le SHA-256. Si le dossier contient plusieurs fichiers, utilisez <strong>Dossier → Choisir la source</strong> pour passer de l’un à l’autre.</p>\n<h2 id=\"workflows\">Choisir un parcours<a class=\"heading-anchor\" href=\"#/fr/overview/workflows\" aria-label=\"Lien vers Choisir un parcours\">#</a></h2><ul>\n<li><a href=\"#/fr/analysis/selection\">Examiner et écouter le signal</a> avec une sélection en trames ou en fréquences.</li>\n<li><a href=\"#/fr/analysis/forensic-tools\">Comparer des enregistrements et vérifier la provenance</a>.</li>\n<li><a href=\"#/fr/evidence/replay\">Enregistrer, rouvrir et rejouer un dossier</a>.</li>\n</ul>\n<h2 id=\"options\">Préférences et diagnostic<a class=\"heading-anchor\" href=\"#/fr/overview/options\" aria-label=\"Lien vers Préférences et diagnostic\">#</a></h2><p>Dans <strong>Options</strong>, changez la langue, le thème ou la taille du texte. Le même onglet permet de choisir les fichiers auxiliaires et de gérer le modèle de voix facultatif. <strong>Diagnostics</strong> affiche les opérations et erreurs récentes et permet de copier le journal.</p>\n",
+      "text": "CyAudioLab examine des enregistrements locaux et conserve les mesures et pièces nécessaires à leur rejeu. L’interface autonome présente le même moteur d’analyse que celui proposé aux applications C++. Ouvrir un enregistrement # Lancez l’application autonome et choisissez Ouvrir un fichier audio . L’application affiche les 30 premières secondes et liste les pistes audio signalées par le décodeur. L’onglet Source indique le conteneur, le codec, les métadonnées des pistes et le SHA-256. Si le dossier contient plusieurs fichiers, utilisez Dossier → Choisir la source pour passer de l’un à l’autre. Choisir un parcours # Examiner et écouter le signal avec une sélection en trames ou en fréquences. Comparer des enregistrements et vérifier la provenance . Enregistrer, rouvrir et rejouer un dossier . Préférences et diagnostic # Dans Options , changez la langue, le thème ou la taille du texte. Le même onglet permet de choisir les fichiers auxiliaires et de gérer le modèle de voix facultatif. Diagnostics affiche les opérations et erreurs récentes et permet de copier le journal.",
+      "headings": [
+        {
+          "id": "open-recording",
+          "text": "Ouvrir un enregistrement",
+          "level": 2
+        },
+        {
+          "id": "workflows",
+          "text": "Choisir un parcours",
+          "level": 2
+        },
+        {
+          "id": "options",
+          "text": "Préférences et diagnostic",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "languages": [],
+      "code": "",
+      "assets": [
+        "assets/workbench.png"
+      ],
+      "links": [
+        "#/fr/analysis/selection",
+        "#/fr/analysis/forensic-tools",
+        "#/fr/evidence/replay"
+      ],
+      "kind": "media",
+      "revision": "58910505b712"
+    }
+  ]
+}

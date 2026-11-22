@@ -1,0 +1,55 @@
+#pragma once
+
+#include <cy_audio_lab_ui/workbench.hpp>
+#include <memory>
+
+namespace cy::audio::desktop {
+
+struct Session {
+    std::filesystem::path directory;
+    std::filesystem::path manifest;
+    CaseDocument document;
+    std::optional<std::size_t> active;
+    int stream{};
+    std::uint64_t revision{};
+    std::optional<std::uint64_t> frames;
+    std::shared_ptr<const ui::SignalDisplay> signal;
+    std::shared_ptr<const CaseReplayReport> replay;
+    bool dirty{};
+
+    [[nodiscard]] const SourceFile* source() const noexcept;
+};
+
+struct AnalysisInputs {
+    std::filesystem::path comparison;
+    std::filesystem::path enf_reference;
+    std::filesystem::path c2pa_sidecar;
+};
+
+struct Playback {
+    AudioBuffer audio;
+    std::uint64_t begin{};
+};
+
+enum class HubState { unchecked, available, ready, unavailable };
+struct Catalog {
+    HubState hub{};
+    std::string detail;
+    std::filesystem::path shared_file;
+    bool local{};
+};
+
+Catalog inspect_models(const ModelStore& store);
+std::string unique_id();
+Session empty_session(const std::filesystem::path& data);
+void open_audio(Session& session, const std::filesystem::path& path);
+void open_case(Session& session, const std::filesystem::path& manifest);
+void select_source(Session& session, std::size_t index, std::optional<int> stream = {});
+void save_project(Session& session, const std::filesystem::path& manifest);
+void export_html(const Session& session, const std::filesystem::path& path);
+void export_json(const Session& session, const std::filesystem::path& path);
+void save_annotation(Session& session, Annotation annotation);
+void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs& inputs, const ModelStore& models);
+Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from = {});
+
+} // namespace cy::audio::desktop

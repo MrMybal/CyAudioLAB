@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.23)
+string(RANDOM LENGTH 12 ALPHABET 0123456789abcdef suffix)
+set(directory "${output}/${suffix}")
+file(MAKE_DIRECTORY "${directory}")
+set(wave "${directory}/source audio.wav")
+execute_process(COMMAND "${tester}" --make-wave "${wave}" COMMAND_ERROR_IS_FATAL ANY)
+
+set(ENV{SDL_AUDIODRIVER} dummy)
+if(UNIX AND NOT APPLE AND NOT DEFINED ENV{DISPLAY} AND NOT DEFINED ENV{WAYLAND_DISPLAY})
+    set(ENV{SDL_VIDEODRIVER} dummy)
+endif()
+execute_process(COMMAND "${app}" --smoke-test --data-dir "${directory}/data"
+    --capture "${directory}/workbench.bmp" "${wave}" WORKING_DIRECTORY "${directory}" COMMAND_ERROR_IS_FATAL ANY)
+if(NOT EXISTS "${directory}/workbench.bmp")
+    message(FATAL_ERROR "The application failed to capture the standalone workbench")
+endif()

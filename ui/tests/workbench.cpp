@@ -1,0 +1,219 @@
+#include <cy_audio_lab_ui/workbench.hpp>
+
+#include <cmath>
+#include <iostream>
+#include <numbers>
+#include <stdexcept>
+
+namespace {
+
+using namespace cy::audio;
+using namespace cy::audio::ui;
+
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+struct Frame {
+    explicit Frame(ImVec2 size = {1180, 820}) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize(size);
+        ImGui::Begin("Test host", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize);
+    }
+    ~Frame() {
+        ImGui::End();
+        ImGui::Render();
+    }
+};
+
+AudioBuffer tone() {
+    constexpr int rate = 8000;
+    AudioBuffer audio{{}, rate, 1};
+    for (int i = 0; i < rate; ++i) {
+        const auto phase = 2 * std::numbers::pi * 500 * i / rate;
+        audio.interleaved.push_back(static_cast<float>(0.5 * std::sin(phase)));
+    }
+    return audio;
+}
+
+SignalDisplay prepare(const AudioBuffer& audio) {
+    const FrameRange range{400, 7901};
+    const Selection selection{range, {}};
+    const FourierOptions fft{256, 128, Window::hann, SpectralScale::amplitude};
+    const auto wave = waveform(audio.view(), 500, selection);
+    const auto frequency = spectrum(audio.view(), fft, selection);
+    const auto time_frequency = spectrogram(audio.view(), fft, selection);
+    auto display = prepare_signal_display(audio.sample_rate, range, wave, &frequency, &time_frequency);
+    require(display.coverage.begin == 400 && display.coverage.end == 7901, "Display lost the selected range");
+    require(display.waveform.size() == wave.size(), "Waveform blocks were lost");
+    require(display.waveform_grid.max > static_cast<double>(range.end) / audio.sample_rate, "Wrong grid for short final block");
+    require(std::abs(display.spectrum_db.at(15).x - 500) < 0.01, "Wrong frequency axis");
+    require(std::abs(display.spectrum_db.at(15).y - 20 * std::log10(0.5)) < 0.02, "Wrong amplitude scale");
+    require(display.spectrogram_starts == time_frequency.window_start_frames, "Window positions changed");
+    auto broken = time_frequency;
+    broken.window_start_frames[1] += 1;
+    try {
+        static_cast<void>(prepare_signal_display(audio.sample_rate, range, {}, nullptr, &broken));
+    } catch (const Error& error) {
+        require(error.code() == ErrorCode::invalid_argument, "Wrong malformed grid error");
+        return display;
+    }
+    throw std::runtime_error("Malformed grid accepted");
+}
+
+void render_panels(const SignalDisplay& display) {
+    SourceFile source;
+    source.path = "fixture.wav";
+    source.sha256 = std::string(64, 'a');
+    source.byte_size = 16044;
+    source.media.container = "wav";
+    source.media.audio_tracks.push_back({.stream_index = 2, .codec = "pcm_s16le", .sample_rate = 8000, .channels = 1});
+    CaseDocument document;
+    document.sources.push_back(source);
+    document.annotations.push_back({.id = "point", .source_sha256 = source.sha256, .stream_index = 2,
+        .frames = {500, 501}, .label = "Reference", .note = "Saved annotation"});
+    document.channel_stats.push_back({.id = "levels"});
+    CaseReplayReport replay;
+    replay.files.push_back({CaseFileKind::source, source.sha256, source.path, source.sha256, std::string(64, 'b'),
+        CaseFileStatus::mismatch, "Changed fixture"});
+    replay.analyses.push_back({"levels", "channel_stats", ReplayInput::source, CaseReplayStatus::mismatch,
+        {}, {}, {{"rms", "0.4", "0.3", 1e-10}}});
+    std::string detail = "levels";
+    auto progress = Progress::snapshot({OperationStage::replaying_analyses, OperationUnit::items, 1, 3, detail});
+    detail.clear();
+    require(progress.item == "levels", "Progress must own the item string");
+    const WorkbenchData data{.source_revision = 1, .source = &source, .stream_index = 2,
+        .frame_count = 8000, .playhead = 4300, .signal = &display, .document = &document,
+        .replay = &replay, .busy = true, .progress = &progress};
+    WorkbenchState a;
+    WorkbenchState b;
+    for (const auto* theme : {"mid-grey", "light-grey", "amber-night", "violet", "navy"}) {
+        cyui::Config config;
+        config.themeKey = theme;
+        cyui::apply(config);
+        for (const auto* locale : {"en", "fr"}) {
+            require(cyui::setLocale(locale), "Could not select locale");
+            {
+                const Frame frame;
+                require(draw_workbench("panel-a", a, data).empty(), "Idle rendering emitted an action");
+                draw_source("summary", source);
+                draw_results("results", document);
+                draw_replay("audit", replay);
+            }
+            {
+                const Frame frame({600, 700});
+                require(draw_workbench("panel-b", b, data).empty(), "Second panel emitted an action");
+            }
+            require(ImGui::GetDrawData()->TotalVtxCount > 100, "UI did not produce draw commands");
+        }
+    }
+    require(cyui::tr("CyAudioLab.Open audio", "Open audio") == "Ouvrir un fichier audio", "French catalog was not registered");
+    require(a.source_revision == 1 && b.source_revision == 1 && a.frames.end == 8000, "Panel state was not initialized");
+    auto changed = data;
+    changed.source_revision = 2;
+    {
+        const Frame frame;
+        a.use_range = true;
+        a.annotation = document.annotations[0];
+        static_cast<void>(draw_workbench("panel-a", a, changed));
+    }
+    require(!a.use_range && !a.annotation && b.source_revision == 1, "Source replacement leaked across panel states");
+}
+
+void host_requests() {
+    require(cyui::setLocale("en"), "Could not restore English locale");
+    const WorkbenchData data{.busy = true};
+    WorkbenchState state;
+    ImVec2 cancel;
+    {
+        const Frame frame;
+        // Measure the position of the header controls in the host's current theme.
+        cyui::panelHeader("Audio investigation");
+        cyui::primaryButton("Open audio");
+        ImGui::SameLine();
+        cyui::button("Case actions");
+        ImGui::SameLine();
+        cyui::button("Cancel task");
+        const auto min = ImGui::GetItemRectMin();
+        const auto max = ImGui::GetItemRectMax();
+        cancel = {(min.x + max.x) / 2, (min.y + max.y) / 2};
+    }
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(cancel.x, cancel.y);
+    {
+        const Frame frame;
+        require(draw_workbench("commands", state, data).empty(), "Hover emitted an action");
+    }
+    io.AddMouseButtonEvent(0, true);
+    {
+        const Frame frame;
+        require(draw_workbench("commands", state, data).empty(), "Mouse down emitted an action");
+    }
+    io.AddMouseButtonEvent(0, false);
+    {
+        const Frame frame;
+        const auto requests = draw_workbench("commands", state, data);
+        require(requests.size() == 1 && std::get_if<FileAction>(&requests.front()) &&
+            std::get<FileAction>(requests.front()) == FileAction::cancel_task, "Cancel button did not emit exactly one host request");
+    }
+}
+
+void gesture(SignalDisplay display) {
+    display.spectrum_db.clear();
+    display.spectrogram_starts.clear();
+    SignalState state;
+    ImVec2 start;
+    {
+        const Frame frame;
+        start = ImGui::GetCursorScreenPos();
+        static_cast<void>(draw_signal("interaction", state, display));
+    }
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(start.x + 220, start.y + 65);
+    io.AddMouseButtonEvent(0, true);
+    {
+        const Frame frame;
+        const auto result = draw_signal("interaction", state, display);
+        require(result.seek && *result.seek >= display.coverage.begin && *result.seek < display.coverage.end,
+            "Waveform click did not emit a frame-based seek");
+    }
+    io.AddMousePosEvent(start.x + 480, start.y + 65);
+    {
+        const Frame frame;
+        const auto result = draw_signal("interaction", state, display);
+        require(result.selection && result.selection->begin < result.selection->end
+            && result.selection->end <= display.coverage.end, "Waveform drag did not emit a frame range");
+    }
+    io.AddMouseButtonEvent(0, false);
+    {
+        const Frame frame;
+        static_cast<void>(draw_signal("interaction", state, display));
+    }
+}
+
+} // namespace
+
+int main() {
+    IMGUI_CHECKVERSION();
+    auto* context = ImGui::CreateContext();
+    try {
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::GetIO().DisplaySize = {1200, 840};
+        unsigned char* pixels = nullptr;
+        int width = 0;
+        int height = 0;
+        ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+        register_translations();
+        const auto signal = prepare(tone());
+        render_panels(signal);
+        gesture(signal);
+        host_requests();
+        std::cout << "Embedded panels, five themes, two locales and timeline gestures verified\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        ImGui::DestroyContext(context);
+        return 1;
+    }
+    ImGui::DestroyContext(context);
+}

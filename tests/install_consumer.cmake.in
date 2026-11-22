@@ -1,0 +1,117 @@
+cmake_minimum_required(VERSION 3.23)
+
+string(RANDOM LENGTH 10 ALPHABET 0123456789abcdef suffix)
+set(root [==[@CMAKE_CURRENT_BINARY_DIR@/installed_consumer]==])
+set(root "${root}/${suffix}")
+set(stage "${root}/stage")
+set(prefix "${root}/relocated CyAudioLab")
+set(configuration)
+if(NOT config STREQUAL "")
+    list(APPEND configuration --config "${config}")
+endif()
+
+execute_process(COMMAND "${CMAKE_COMMAND}" --install [==[@PROJECT_BINARY_DIR@]==]
+    --prefix "${stage}" ${configuration} COMMAND_ERROR_IS_FATAL ANY)
+file(RENAME "${stage}" "${prefix}")
+if(NOT EXISTS "${prefix}/@CMAKE_INSTALL_DATADIR@/licenses/CyAudioLab/LICENSE")
+    message(FATAL_ERROR "The installed package is missing its license")
+endif()
+
+set(generator -G [==[@CMAKE_GENERATOR@]==])
+set(platform [==[@CMAKE_GENERATOR_PLATFORM@]==])
+set(toolset [==[@CMAKE_GENERATOR_TOOLSET@]==])
+if(NOT platform STREQUAL "")
+    list(APPEND generator -A "${platform}")
+endif()
+if(NOT toolset STREQUAL "")
+    list(APPEND generator -T "${toolset}")
+endif()
+
+set(build "${root}/build")
+set(compiler_runtime)
+if(@consumer_forward_runtime@)
+    list(APPEND compiler_runtime [==[-DCMAKE_MSVC_RUNTIME_LIBRARY=@CMAKE_MSVC_RUNTIME_LIBRARY@]==])
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -S [==[@CMAKE_CURRENT_SOURCE_DIR@/consumer]==] -B "${build}"
+    --no-warn-unused-cli
+    ${generator}
+    ${compiler_runtime}
+    [==[-DCMAKE_MAKE_PROGRAM=@CMAKE_MAKE_PROGRAM@]==]
+    [==[-DCMAKE_CXX_COMPILER=@CMAKE_CXX_COMPILER@]==]
+    [==[-DCMAKE_TOOLCHAIN_FILE=@CMAKE_TOOLCHAIN_FILE@]==]
+    [==[-DCMAKE_BUILD_TYPE=@CMAKE_BUILD_TYPE@]==]
+    [==[-DCMAKE_PREFIX_PATH=@CMAKE_PREFIX_PATH@]==]
+    [==[-DFFmpeg_ROOT=@FFmpeg_ROOT@]==]
+    [==[-DFFmpeg_INCLUDE_DIR=@FFmpeg_INCLUDE_DIR@]==]
+    [==[-DFFmpeg_AVCODEC_LIBRARY=@FFmpeg_AVCODEC_LIBRARY@]==]
+    [==[-DFFmpeg_AVFORMAT_LIBRARY=@FFmpeg_AVFORMAT_LIBRARY@]==]
+    [==[-DFFmpeg_AVUTIL_LIBRARY=@FFmpeg_AVUTIL_LIBRARY@]==]
+    [==[-DFFmpeg_SWRESAMPLE_LIBRARY=@FFmpeg_SWRESAMPLE_LIBRARY@]==]
+    [==[-DC2PA_ROOT=@C2PA_ROOT@]==]
+    [==[-DC2PA_INCLUDE_DIR=@C2PA_INCLUDE_DIR@]==]
+    [==[-DC2PA_LIBRARY=@C2PA_LIBRARY@]==]
+    [==[-DC2PA_RUNTIME=@C2PA_RUNTIME@]==]
+    [==[-DOnnxRuntime_ROOT=@OnnxRuntime_ROOT@]==]
+    [==[-DOnnxRuntime_INCLUDE_DIR=@OnnxRuntime_INCLUDE_DIR@]==]
+    [==[-DOnnxRuntime_LIBRARY=@OnnxRuntime_LIBRARY@]==]
+    "-DCyAudioLab_INSTALL_PREFIX=${prefix}"
+    "-DCyAudioLab_DIR=${prefix}/@cy_package_dir@"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" ${configuration} COMMAND_ERROR_IS_FATAL ANY)
+
+if(WIN32)
+    include("${build}/consumer-${config}.cmake")
+    get_filename_component(executable_directory "${consumer_executable}" DIRECTORY)
+    set(ffmpeg_library [==[@FFmpeg_AVCODEC_LIBRARY@]==])
+    set(c2pa_runtime [==[@C2PA_RUNTIME@]==])
+    set(onnx_library [==[@OnnxRuntime_LIBRARY@]==])
+    if(@CYAUDIOLAB_ENABLE_ONNX@)
+        # Windows can resolve its own onnxruntime.dll before the SDK directory.
+        get_filename_component(onnx_directory "${onnx_library}" DIRECTORY)
+        find_file(onnx_dll NAMES onnxruntime.dll PATHS "${onnx_directory}" "${onnx_directory}/../bin"
+            NO_DEFAULT_PATH REQUIRED)
+        file(COPY "${onnx_dll}" DESTINATION "${executable_directory}")
+        get_filename_component(onnx_directory "${onnx_dll}" DIRECTORY)
+        if(EXISTS "${onnx_directory}/onnxruntime_providers_shared.dll")
+            file(COPY "${onnx_directory}/onnxruntime_providers_shared.dll" DESTINATION "${executable_directory}")
+        endif()
+    endif()
+    set(directories)
+    if(IS_DIRECTORY "${prefix}/@CMAKE_INSTALL_BINDIR@")
+        list(APPEND directories "${prefix}/@CMAKE_INSTALL_BINDIR@")
+    endif()
+    foreach(dependency IN ITEMS ffmpeg_library c2pa_runtime onnx_library)
+        if(EXISTS "${${dependency}}")
+            get_filename_component(directory "${${dependency}}" DIRECTORY)
+            list(APPEND directories "${directory}")
+            if(IS_DIRECTORY "${directory}/../bin")
+                list(APPEND directories "${directory}/../bin")
+            endif()
+        endif()
+    endforeach()
+    set(dumpbin [==[@CMAKE_DUMPBIN@]==])
+    if(EXISTS "${dumpbin}")
+        set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL dumpbin)
+        set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "${dumpbin}")
+    endif()
+    file(GET_RUNTIME_DEPENDENCIES EXECUTABLES "${consumer_executable}"
+        DIRECTORIES ${directories}
+        PRE_EXCLUDE_REGEXES "^(api|ext)-ms-"
+        POST_EXCLUDE_REGEXES "[/\\\\][Ww]indows[/\\\\][Ss]ystem32[/\\\\]"
+        RESOLVED_DEPENDENCIES_VAR resolved
+        UNRESOLVED_DEPENDENCIES_VAR unresolved)
+    if(unresolved)
+        message(FATAL_ERROR "Unresolved consumer runtime dependencies: ${unresolved}")
+    endif()
+    if(resolved)
+        file(COPY ${resolved} DESTINATION "${executable_directory}")
+    endif()
+endif()
+
+set(test_configuration)
+if(NOT config STREQUAL "")
+    list(APPEND test_configuration -C "${config}")
+endif()
+execute_process(COMMAND [==[@CMAKE_CTEST_COMMAND@]==] --test-dir "${build}"
+    ${test_configuration} --output-on-failure
+    COMMAND_ERROR_IS_FATAL ANY)

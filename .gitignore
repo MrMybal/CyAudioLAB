@@ -1,0 +1,13 @@
+/build/
+/build-*/
+/cmake-build-*/
+/out/
+/CMakeUserPresets.json
+/.vs/
+/.CyDocBuild/node_modules/
+/.CyDocBuild/.cache/
+/.CyDocBuild/internal/
+.env
+.env.*
+*.onnx
+*.log
