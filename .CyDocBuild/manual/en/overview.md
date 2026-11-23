@@ -4,7 +4,7 @@ title: CyAudioLab manual
 description: Open a recording and choose an investigation workflow.
 section: Getting started
 order: 0
-revision: 2
+revision: 3
 ---
 
 CyAudioLab examines local recordings and keeps the measurements and evidence needed to replay them. The standalone interface presents the same analysis engine available to C++ applications.
@@ -37,7 +37,15 @@ The **Overview** page then lists the evidence files of the case with their forma
 - [Compare recordings and check provenance](doc:analysis#forensic-tools).
 - [Save, reopen and verify a case](doc:evidence#replay).
 
-The **Next steps** card on the Overview page tracks the usual sequence: open, analyse, annotate, save, verify and export.
+The **Next steps** card on the Overview page tracks the usual sequence: describe the case, open, analyse, annotate, save, verify, write the conclusions and export.
+
+## Describe the case {#case-details}
+
+Choose **Add details** in the **Case details** card of the Overview page, or **Case → Case details…**. Enter the case reference, the examiner, the organization, who requested the examination, when the evidence was received and how it was obtained (seals, media, chain of custody), then your conclusions. These details open the HTML report. Editing them does not invalidate a verification: they do not change any measurement.
+
+## Points of interest {#points-of-interest}
+
+The **Points of interest** card groups the indications of every tool that fall within one second of each other. Moments where several different tools agree, for example a level jump found by the discontinuity search together with clipping found by the anomaly scan, come first. Click a time to display that moment on the Signal page.
 
 ## Settings and activity log {#options}
 
@@ -50,6 +58,7 @@ The **Next steps** card on the Overview page tracks the usual sequence: open, an
 | Ctrl+O / Ctrl+Shift+O | Open an audio file / a case |
 | Ctrl+S / Ctrl+Shift+S | Save the case / save it under a new name |
 | Space | Play or stop |
+| L | Repeat the passage |
 | Home | Cursor to the start of the selection |
 | Ctrl+Enter | Run the selected analysis |
 | F5 | Verify the case |

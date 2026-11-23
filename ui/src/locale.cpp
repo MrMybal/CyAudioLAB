@@ -179,6 +179,8 @@ void register_translations() {
         {"Mains hum (40–70 Hz)", "Ronflement secteur (40–70 Hz)"},
         {"Low rumble (20–150 Hz)", "Grondement grave (20–150 Hz)"},
         {"High frequencies (above 4 kHz)", "Hautes fréquences (au-delà de 4 kHz)"},
+        {"Remove rumble (high-pass 150 Hz)", "Supprimer le grondement (passe-haut 150 Hz)"},
+        {"Remove hiss (low-pass 4 kHz)", "Supprimer le souffle (passe-bas 4 kHz)"},
         {"Low frequency (Hz)", "Fréquence basse (Hz)"},
         {"High frequency (Hz)", "Fréquence haute (Hz)"},
         {"Allowed:", "Autorisé :"},
@@ -537,6 +539,70 @@ void register_translations() {
         {"Tolerance", "Tolérance"},
         {"Exact", "Exact"},
 
+        // Case details, report contents and points of interest.
+        {"Case details", "Détails du dossier"},
+        {"Add the case reference, the examiner and your conclusions: they open the report.",
+            "Ajoutez la référence du dossier, l’enquêteur et vos conclusions : ils ouvrent le rapport."},
+        {"Add details", "Ajouter les détails"},
+        {"Edit details", "Modifier les détails"},
+        {"Title", "Titre"},
+        {"Case reference", "Référence du dossier"},
+        {"Examiner", "Enquêteur ou expert"},
+        {"Organization", "Organisme"},
+        {"Requested by", "Demandeur"},
+        {"Evidence received", "Pièce reçue le"},
+        {"Acquisition", "Acquisition"},
+        {"How, when and from whom the evidence was obtained, seals and media.",
+            "Comment, quand et auprès de qui la pièce a été obtenue, scellés et supports."},
+        {"Conclusions", "Conclusions"},
+        {"Your findings in plain words. They appear at the top of the report.",
+            "Vos constatations en termes simples. Elles figurent en tête du rapport."},
+        {"Describe the case", "Décrire le dossier"},
+        {"Write the conclusions", "Rédiger les conclusions"},
+        {"Include in the report", "Inclure dans le rapport"},
+        {"Not in the report", "Absent du rapport"},
+        {"Report contents", "Contenu du rapport"},
+        {"Include the annotations", "Inclure les annotations"},
+        {"Include the analysis history", "Inclure l’historique des analyses"},
+        {"results included. Choose them with Include in the report on the Results page.",
+            "résultats inclus. Choisissez-les avec Inclure dans le rapport, dans la page Résultats."},
+        {"Omitted results stay in the case and in the verification; the report says how many were left out.",
+            "Les résultats omis restent dans le dossier et dans la vérification ; le rapport indique combien ont été écartés."},
+        {"Points of interest", "Points d’intérêt"},
+        {"Passages flagged by several different tools come first.",
+            "Les passages signalés par plusieurs outils différents apparaissent en premier."},
+        {"No indication yet. Run the quick triage or other analyses: the passages they flag are ranked here.",
+            "Aucun indice pour l’instant. Lancez le tri rapide ou d’autres analyses : les passages signalés sont classés ici."},
+        {"tools", "outils"},
+
+        // Listening aids and measurement.
+        {"Loop", "Boucle"},
+        {"Repeat the passage", "Répéter le passage"},
+        {"Speed", "Vitesse"},
+        {"Slows down or speeds up playback. The pitch changes with the speed.",
+            "Ralentit ou accélère la lecture. La hauteur du son change avec la vitesse."},
+        {"Playback speed", "Vitesse de lecture"},
+        {"Normalize", "Normaliser"},
+        {"Raises the passage so that its peak reaches -1 dBFS, to hear faint speech.",
+            "Remonte le passage pour que sa crête atteigne -1 dBFS, afin d’entendre une voix faible."},
+        {"Peak to -1 dBFS", "Crête à -1 dBFS"},
+        {"Gain", "Gain"},
+        {"Noise reduction", "Réduction de bruit"},
+        {"Spectral subtraction estimated on the quietest parts of the passage. "
+            "It eases listening but can create artefacts: never use it to judge the evidence.",
+            "Soustraction spectrale estimée sur les parties les plus calmes du passage. Elle facilite l’écoute mais peut "
+            "créer des artefacts : ne l’utilisez jamais pour juger la pièce."},
+        {"Reduce steady noise", "Réduire le bruit continu"},
+        {"Strength", "Intensité"},
+        {"Play again to apply the new settings.", "Relancez la lecture pour appliquer les nouveaux réglages."},
+        {"Listening aids never change the evidence or the recorded results.",
+            "Les aides à l’écoute ne modifient jamais la pièce ni les résultats enregistrés."},
+        {"Logarithmic frequency scale", "Échelle de fréquences logarithmique"},
+        {"Clear the measurement reference", "Effacer la référence de mesure"},
+        {"Right click the spectrogram to set a measurement reference",
+            "Clic droit sur le spectrogramme pour poser une référence de mesure"},
+        {"Right click: set a measurement reference", "Clic droit : poser une référence de mesure"},
+
         // Progress.
         {"Working", "Traitement en cours"},
         {"Calculating SHA-256", "Calcul du SHA-256"},
@@ -552,6 +618,9 @@ void register_translations() {
     };
     cyui::TranslationCatalog french;
     for (const auto& [english, translation] : messages) french.emplace(key(english), translation);
+    // cyui::modalButtons translates its labels with their English text as the key.
+    french.emplace("Save", "Enregistrer");
+    french.emplace("Cancel", "Annuler");
     cyui::registerTranslations("fr", french);
 }
 

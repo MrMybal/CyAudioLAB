@@ -54,6 +54,9 @@ void delete_annotation(Session& session, std::string_view id);
 // Replaces the detailed display with a range of the active track without recording anything in the case.
 void load_view(Session& session, const ui::AnalysisRequest& request);
 void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs& inputs, const ModelStore& models);
-Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from = {});
+Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from = {},
+    const ui::ListeningOptions& listening = {});
+// Replaces the title, case information and report settings, and logs the change.
+void update_case(Session& session, std::string title, CaseInformation information, ReportSettings report);
 
 } // namespace cy::audio::desktop

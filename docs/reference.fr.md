@@ -70,11 +70,15 @@ Les plages `FrameRange` sont exprimées en trames du flux décodé, début inclu
 
 `CaseDocument` conserve le hash du fichier, l’index du flux, la plage temporelle, la bande, le canal et les paramètres FFT associés aux annotations. `serialize_case()` et `parse_case()` réalisent la persistance JSON, `save_case()` et `load_case()` travaillent avec un manifeste sur disque et `render_html_report()` produit un rapport autonome. Les calculs lisent les fichiers sources en lecture seule.
 
+`CaseInformation` décrit le contexte administratif de l’examen : référence du dossier, enquêteur ou expert, organisme, demandeur, date de réception, conditions d’acquisition et conclusions. `ReportSettings` choisit le contenu du rapport HTML : résultats écartés par identifiant, annotations et historique. Un résultat écarté reste dans le dossier et dans le rejeu, et le rapport indique combien de résultats il omet. Le schéma v16 conserve ces deux blocs ; un identifiant écarté inconnu ou répété est refusé. Les dossiers v1 à v15 restent lisibles.
+
 `trace_enf()` fournit une série de fréquences candidates. `match_enf()` compare cette série à une référence fournie par l’application, à la même cadence.
 
 ### Fichiers longs, progression et annulation
 
 `decode_blocks()` traite le fichier successivement et réutilise le tampon de bloc. Les statistiques de canaux du dossier et l’inspection des discontinuités lisent aussi le flux par blocs. `sha256()` et l’inspection LSB lisent le fichier par lots. `decode()` conserve tout le flux sélectionné en mémoire. La comparaison conserve les deux sélections, et le spectrogramme conserve les valeurs de toutes les fenêtres demandées. Pour ces analyses, limiter la plage ou le nombre de trames en fonction de la mémoire disponible.
+
+`decode_blocks_at()` commence directement à une trame donnée lorsque cette position correspond exactement au fichier : PCM non compressé en WAV, W64 ou AIFF. Les numéros de trames des blocs, `max_frames` et `frames_decoded` sont alors absolus, comme avec `decode_blocks()`. Pour un format compressé, dont le décalage d’encodeur rendrait les positions approximatives, la fonction ne renvoie rien avant tout appel du callback, et l’appelant décode depuis le début.
 
 Une application peut exécuter le traitement sur un fil de travail et en demander l’annulation depuis un autre fil avec `std::stop_source`. Le callback s’exécute sur le fil du traitement. Cette interface permet d’utiliser les mêmes commandes pour le décodage, le calcul des empreintes, les analyses, le transfert de modèles et le rejeu du dossier.
 

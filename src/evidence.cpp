@@ -1368,6 +1368,17 @@ bool valid_measurements(const RecordedAnalysis& item) {
 
 } // namespace
 
+namespace {
+
+bool has_recorded_result(const CaseDocument& d, std::string_view id) {
+    const auto in = [id](const auto& records) { return std::ranges::any_of(records, [id](const auto& r) { return r.id == id; }); };
+    return in(d.analyses) || in(d.channel_stats) || in(d.discontinuity_inspections) || in(d.comparisons)
+        || in(d.encoding_inspections) || in(d.lsb_inspections) || in(d.enf_analyses) || in(d.dtmf_analyses)
+        || in(d.c2pa_verifications) || in(d.speech_detections) || in(d.excerpts) || in(d.filtered_excerpts);
+}
+
+} // namespace
+
 void detail::validate_case(const CaseDocument& document) {
     std::map<std::string_view, const SourceFile*> sources;
     for (const auto& source : document.sources) {
@@ -1610,6 +1621,12 @@ void detail::validate_case(const CaseDocument& document) {
         if ((record.status == ProvenanceStatus::valid_trusted || record.status == ProvenanceStatus::valid_untrusted) &&
             (!record.active_manifest || record.active_manifest->empty())) {
             throw Error(ErrorCode::format, "A valid C2PA verification must identify its active manifest");
+        }
+    }
+    std::set<std::string_view> excluded;
+    for (const auto& id : document.report.excluded_results) {
+        if (id.empty() || !excluded.insert(id).second || !has_recorded_result(document, id)) {
+            throw Error(ErrorCode::format, "Report settings exclude an unknown or duplicate result");
         }
     }
 }
@@ -1913,7 +1930,8 @@ std::string serialize_case(const CaseDocument& document) {
         return !tags_are_utf8(source.media.tags) || std::ranges::any_of(source.media.audio_tracks,
             [](const AudioTrack& track) { return !tags_are_utf8(track.tags); });
     });
-    const int version = has_channel_stats ? 15 : has_filtered_excerpts ? 14 : has_spectral_peaks ? 13 : has_waveform ? 12 : has_spectrogram ? 11 :
+    const bool has_information = !document.information.empty() || !document.report.is_default();
+    const int version = has_information ? 16 : has_channel_stats ? 15 : has_filtered_excerpts ? 14 : has_spectral_peaks ? 13 : has_waveform ? 12 : has_spectrogram ? 11 :
         has_dtmf ? 10 : has_enf ? 9 : has_lsb ? 8 :
         has_encoding || raw_tags ? 7 : has_comparisons ? 6 : has_discontinuities ? 5 : has_speech ? 4 : has_c2pa ? 3 : reproducible ? 2 : 1;
     Json root{{"schema_version", version}, {"title", document.title}, {"sources", Json::array()},
@@ -1974,6 +1992,14 @@ std::string serialize_case(const CaseDocument& document) {
         root["channel_stats"] = Json::array();
         for (const auto& record : document.channel_stats) root["channel_stats"].push_back(encode_channel_stats(record));
     }
+    if (version >= 16) {
+        const auto& info = document.information;
+        root["information"] = {{"reference", info.reference}, {"examiner", info.examiner}, {"organization", info.organization},
+            {"requester", info.requester}, {"received", info.received}, {"acquisition", info.acquisition},
+            {"conclusions", info.conclusions}};
+        root["report"] = {{"excluded_results", document.report.excluded_results},
+            {"include_annotations", document.report.include_annotations}, {"include_history", document.report.include_history}};
+    }
     try {
         return root.dump(2);
     } catch (const Json::exception& failure) {
@@ -1985,7 +2011,7 @@ CaseDocument parse_case(std::string_view text) {
     try {
         const auto root = Json::parse(text);
         const auto version = natural(root.at("schema_version"));
-        if (version < 1 || version > 15) throw Error(ErrorCode::unsupported, "Unsupported case schema version");
+        if (version < 1 || version > 16) throw Error(ErrorCode::unsupported, "Unsupported case schema version");
         CaseDocument result;
         result.title = root.at("title").get<std::string>();
         for (const auto& source : root.at("sources").get_ref<const Json::array_t&>()) result.sources.push_back(decode_source(source));
@@ -2049,6 +2075,16 @@ CaseDocument parse_case(std::string_view text) {
             for (const auto& record : root.at("channel_stats").get_ref<const Json::array_t&>()) {
                 result.channel_stats.push_back(decode_channel_stats(record));
             }
+        }
+        if (version >= 16) {
+            const auto& info = root.at("information");
+            result.information = {info.at("reference").get<std::string>(), info.at("examiner").get<std::string>(),
+                info.at("organization").get<std::string>(), info.at("requester").get<std::string>(),
+                info.at("received").get<std::string>(), info.at("acquisition").get<std::string>(),
+                info.at("conclusions").get<std::string>()};
+            const auto& report = root.at("report");
+            result.report = {report.at("excluded_results").get<std::vector<std::string>>(),
+                report.at("include_annotations").get<bool>(), report.at("include_history").get<bool>()};
         }
         detail::validate_case(result);
         return result;
@@ -2187,8 +2223,52 @@ CaseReplayReport parse_case_replay(std::string_view text) {
 
 namespace {
 
-std::string render_case_html(const CaseDocument& document, const CaseReplayReport* replay) {
-    detail::validate_case(document);
+// The document as the report shows it: excluded results and optional sections removed.
+CaseDocument reported_document(const CaseDocument& original, std::size_t& omitted) {
+    CaseDocument document = original;
+    const auto& excluded = original.report.excluded_results;
+    omitted = 0;
+    const auto drop = [&](auto& records) {
+        omitted += std::erase_if(records, [&](const auto& record) { return std::ranges::find(excluded, record.id) != excluded.end(); });
+    };
+    drop(document.analyses);
+    drop(document.channel_stats);
+    drop(document.discontinuity_inspections);
+    drop(document.comparisons);
+    drop(document.encoding_inspections);
+    drop(document.lsb_inspections);
+    drop(document.enf_analyses);
+    drop(document.dtmf_analyses);
+    drop(document.c2pa_verifications);
+    drop(document.speech_detections);
+    drop(document.excerpts);
+    drop(document.filtered_excerpts);
+    if (!original.report.include_annotations) document.annotations.clear();
+    if (!original.report.include_history) document.history.clear();
+    return document;
+}
+
+void render_case_information(std::ostringstream& report, const CaseInformation& info) {
+    if (info.empty()) return;
+    const std::pair<const char*, const std::string*> fields[]{{"Case reference", &info.reference}, {"Examiner", &info.examiner},
+        {"Organization", &info.organization}, {"Requested by", &info.requester}, {"Evidence received", &info.received},
+        {"Acquisition", &info.acquisition}};
+    bool any = false;
+    for (const auto& [label, value] : fields) any |= !value->empty();
+    if (any) {
+        report << "<h2>Case information</h2><dl>";
+        for (const auto& [label, value] : fields) {
+            if (!value->empty()) report << "<dt>" << label << "</dt><dd><p>" << escape_html(*value) << "</p></dd>";
+        }
+        report << "</dl>";
+    }
+    if (!info.conclusions.empty()) report << "<h2>Conclusions</h2><p>" << escape_html(info.conclusions) << "</p>";
+}
+
+std::string render_case_html(const CaseDocument& original, const CaseReplayReport* replay) {
+    detail::validate_case(original);
+    std::size_t omitted = 0;
+    const auto document = reported_document(original, omitted);
     std::ostringstream report;
     report.imbue(std::locale::classic());
     report << "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>" << escape_html(document.title)
@@ -2203,6 +2283,18 @@ std::string render_case_html(const CaseDocument& document, const CaseReplayRepor
             ".replay-analyses>thead th:nth-child(2){width:19%}.replay-differences code{white-space:pre-wrap}";
     }
     report << "</style><main><h1>" << escape_html(document.title) << "</h1>";
+    render_case_information(report, document.information);
+    const bool annotations = original.report.include_annotations;
+    const bool history = original.report.include_history;
+    if (omitted || !annotations || !history) {
+        std::vector<std::string> parts;
+        if (omitted) parts.push_back(std::to_string(omitted) + (omitted == 1 ? " recorded result" : " recorded results"));
+        if (!annotations) parts.emplace_back("the annotations");
+        if (!history) parts.emplace_back("the analysis history");
+        report << "<p><small>This report omits ";
+        for (std::size_t i = 0; i < parts.size(); ++i) report << (i ? (i + 1 == parts.size() ? " and " : ", ") : "") << parts[i];
+        report << ". They remain in the case file" << (replay ? " and in the replay summary" : "") << ".</small></p>";
+    }
     if (replay) render_replay_summary(report, *replay);
     report << "<h2>Source files</h2><dl>";
     for (const auto& source : document.sources) {
@@ -2214,7 +2306,8 @@ std::string render_case_html(const CaseDocument& document, const CaseReplayRepor
         }
         report << "</dd>";
     }
-    report << "</dl><h2>Annotations</h2>";
+    report << "</dl>";
+    if (annotations) report << "<h2>Annotations</h2>";
     for (const auto& item : document.annotations) {
         const auto source = std::ranges::find(document.sources, item.source_sha256, &SourceFile::sha256);
         const auto& tracks = source->media.audio_tracks;

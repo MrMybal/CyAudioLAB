@@ -105,6 +105,9 @@ void render_panels(const SignalDisplay& display) {
                 const Frame frame;
                 a.selected_result = "levels";
                 a.annotation = document.annotations[0];
+                a.editing_case = page == Page::overview;
+                a.signal.log_frequency = page == Page::signal;
+                a.listening.reduce_noise = true;
                 for (int tab = 0; tab < 3; ++tab) {
                     a.inspector_tab = tab;
                     require(draw_page("page", page, a, data).empty(), "Page rendering emitted an action");

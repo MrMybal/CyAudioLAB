@@ -64,7 +64,22 @@ enum class FileAction {
 struct SelectSource { std::string sha256; };
 struct SelectStream { int stream_index{}; };
 struct Seek { int stream_index{}; std::uint64_t frame{}; };
-struct Audition { AnalysisRequest selection; }; // Set band for filtered playback.
+// Listening aids. They change only what is played, never the evidence or the recorded measurements.
+struct ListeningOptions {
+    bool loop{};
+    float speed{1};             // 0.25 to 2; changes the pitch too.
+    float gain_db{};            // Applied after the optional normalization, clipped at full scale.
+    bool normalize{};           // Peak to -1 dBFS before the gain.
+    bool reduce_noise{};
+    float noise_reduction{0.7F}; // 0 to 1: strength of the spectral subtraction.
+    bool operator==(const ListeningOptions&) const = default;
+};
+
+struct Audition { AnalysisRequest selection; ListeningOptions listening; }; // Set band for filtered playback.
+// Applies the loop and speed of a playback in progress.
+struct PlaybackSettings { ListeningOptions listening; };
+// Replaces the title, the case information and the report settings of the case.
+struct EditCase { std::string title; CaseInformation information; ReportSettings report; };
 struct SaveAnnotation { Annotation value; }; // An empty id requests a new host-assigned id.
 struct DeleteAnnotation { std::string id; };
 // Loads a detailed, unrecorded display of a range. Reply with a new SignalDisplay.
@@ -72,7 +87,7 @@ struct ViewRequest { AnalysisRequest selection; };
 // Show the host's file dialog for an input, or clear it.
 struct ChooseInput { ToolInput input{}; bool clear{}; };
 using Request = std::variant<FileAction, SelectSource, SelectStream, Seek, Audition, AnalysisRequest, SaveAnnotation,
-    DeleteAnnotation, ViewRequest, ChooseInput>;
+    DeleteAnnotation, ViewRequest, ChooseInput, PlaybackSettings, EditCase>;
 
 struct Progress {
     OperationStage stage{};
@@ -150,6 +165,10 @@ struct SignalState {
     bool show_spectrum{true};
     bool show_markers{true};
     float spectrogram_floor_db{-100};
+    bool log_frequency{};
+    // Reference point of the spectrogram measurement (right click): time, frequency and level.
+    std::optional<cyui::Point> reference;
+    float reference_level{};
 };
 
 struct SignalInteraction {
@@ -222,6 +241,10 @@ struct WorkbenchState {
     cyui::WaveformState result_waveform;
     std::string result_view; // Result shown in the plot states above.
     bool confirm_delete{};
+    ListeningOptions listening;
+    bool editing_case{};
+    std::string title_draft;
+    CaseInformation information_draft;
 };
 
 // Register once during host startup, before drawing contexts concurrently.
@@ -235,6 +258,9 @@ void register_translations();
 
 // Commands and transport for a host's top bar: files, playback, timecode and the running task.
 [[nodiscard]] std::vector<Request> draw_command_bar(const char* id, WorkbenchState& state, const WorkbenchData& data);
+
+// Opens the case details editor on the overview page with the current values.
+void begin_case_edit(WorkbenchState& state, const CaseDocument& document);
 
 // Requests that hosts can bind to keyboard shortcuts. Empty when not applicable.
 [[nodiscard]] std::optional<Request> playback_request(const WorkbenchState& state, const WorkbenchData& data);

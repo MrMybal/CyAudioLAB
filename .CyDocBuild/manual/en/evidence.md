@@ -4,7 +4,7 @@ title: Save and replay a case
 description: Keep annotations, original hashes and the replay audit.
 section: Investigation
 order: 20
-revision: 2
+revision: 3
 ---
 
 ## Record your observations {#annotations}
@@ -24,3 +24,5 @@ Open the **Integrity** page and choose **Verify the case**, or press **F5**. The
 A difference gives the recorded value, the recalculated value and the effective tolerance. The report distinguishes a measurement mismatch from a blocked or unavailable analysis. If you cancel, the active verification stops at its next checkpoint.
 
 Use **Export HTML report** for a readable dossier and **Export replay JSON** to keep a machine-readable replay audit. Keep the JSON manifest for reopening the case.
+
+The report opens with the case details and your conclusions. Under **Report contents** on the Integrity page, choose whether it includes the annotations and the analysis history; choose the results with **Include in the report** on the Results page. Omitted results remain in the case and in the verification, and the report states how many were left out.

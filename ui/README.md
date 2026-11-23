@@ -54,11 +54,13 @@ void draw_audio_panel(const audio_ui::WorkbenchData& data) {
 |---|---|
 | `FileAction` | Afficher les sélecteurs de fichiers existants, lire ou écrire le dossier, lancer le rejeu, exporter le rapport HTML ou le bilan JSON, appeler `request_stop()` sur le traitement actif, choisir un nouveau nom de dossier (`save_case_as`) ou arrêter la lecture (`stop_playback`). |
 | `SelectSource`, `SelectStream` | Charger la source ou la piste désignée, puis mettre à jour l’instantané et sa révision. |
-| `Seek`, `Audition` | Positionner le lecteur ou jouer la sélection. Une bande dans `Audition` permet de préparer l’écoute avec `listen_band()`. |
+| `Seek`, `Audition` | Positionner le lecteur ou jouer la sélection. Une bande dans `Audition` permet de préparer l’écoute avec `listen_band()`. `Audition::listening` décrit les aides à l’écoute demandées : boucle, vitesse, normalisation, gain et réduction de bruit. |
 | `AnalysisRequest` | Capturer la source active et lancer l’outil demandé sur un fil de travail. La plage facultative décrit une sélection en trames décodées, avec fin exclue. Une plage absente sélectionne la piste entière. L’hôte fournit les entrées propres aux outils, telles qu’un second audio, une référence ENF, un manifeste joint ou le cache du modèle. La liste `WorkbenchData::tools` permet d’afficher les outils disponibles dans l’application. |
 | `SaveAnnotation` | Attribuer un identifiant à une nouvelle annotation ou remplacer celle ayant déjà cet identifiant. Publier le dossier mis à jour dans le prochain instantané. |
 | `DeleteAnnotation` | Retirer l’annotation désignée du dossier et publier le dossier mis à jour. |
 | `ViewRequest` | Préparer, sans rien inscrire dans le dossier, un nouveau `SignalDisplay` couvrant la plage demandée. |
+| `PlaybackSettings` | Appliquer à la lecture en cours la boucle et la vitesse de `ListeningOptions`. |
+| `EditCase` | Remplacer le titre, `CaseInformation` et `ReportSettings` du dossier, sans invalider le rejeu. |
 | `ChooseInput` | Afficher le sélecteur du fichier complémentaire demandé ou l’effacer, puis le fournir dans `WorkbenchData::inputs`. |
 
 Le navigateur de la page Signal utilise `WorkbenchData::overview`, une enveloppe de toute la piste que `OverviewBuilder` construit pendant un décodage sans dépasser son budget de points. Pour l’aperçu, calculer la forme d’onde, le spectre et le spectrogramme avec Core, puis appeler `prepare_signal_display()` hors du rendu. Les graphiques utilisent les mesures d’une plage et d’une sélection de canaux. Un nouvel aperçu peut couvrir une plage plus fine après un zoom ou une sélection. La forme d’onde et le spectrogramme partagent la navigation temporelle et le curseur de lecture. Le spectre logarithmique commence au premier bin positif. La taille des données de spectrogramme dépend de la plage et du pas FFT choisis par l’hôte.

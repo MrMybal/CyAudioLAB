@@ -504,6 +504,35 @@ struct RecordedEncodingInspection {
     EncodingInspectionReport report;
 };
 
+// Administrative context of an examination, written by the examiner. Free text, saved from schema 16.
+struct CaseInformation {
+    std::string reference;    // Case or file number.
+    std::string examiner;
+    std::string organization;
+    std::string requester;
+    std::string received;     // When the evidence was received, as stated by the examiner.
+    std::string acquisition;  // How and from whom the evidence was obtained.
+    std::string conclusions;
+
+    [[nodiscard]] bool empty() const noexcept {
+        return reference.empty() && examiner.empty() && organization.empty() && requester.empty() && received.empty()
+            && acquisition.empty() && conclusions.empty();
+    }
+    bool operator==(const CaseInformation&) const = default;
+};
+
+// What the HTML report shows. Omitted results stay in the case and in its replay; the report states how many.
+struct ReportSettings {
+    std::vector<std::string> excluded_results; // Identifiers of recorded results.
+    bool include_annotations{true};
+    bool include_history{true};
+
+    [[nodiscard]] bool is_default() const noexcept {
+        return excluded_results.empty() && include_annotations && include_history;
+    }
+    bool operator==(const ReportSettings&) const = default;
+};
+
 struct CaseDocument {
     std::string title;
     std::vector<SourceFile> sources;
@@ -521,6 +550,8 @@ struct CaseDocument {
     std::vector<RecordedDtmfAnalysis> dtmf_analyses;
     std::vector<RecordedFilteredExcerpt> filtered_excerpts;
     std::vector<RecordedChannelStats> channel_stats;
+    CaseInformation information;
+    ReportSettings report;
 };
 
 enum class CaseFileKind { source, excerpt, filtered_excerpt, c2pa_sidecar };

@@ -4,7 +4,7 @@ title: Enregistrer et rejouer un dossier
 description: Conserver les annotations, les empreintes d’origine et le bilan de rejeu.
 section: Investigation
 order: 20
-sourceRevision: 2
+sourceRevision: 3
 ---
 
 ## Consigner les observations {#annotations}
@@ -24,3 +24,5 @@ Ouvrez la page **Intégrité** et choisissez **Vérifier le dossier**, ou appuye
 Un écart indique la valeur enregistrée, la valeur recalculée et la tolérance appliquée. Le rapport distingue une mesure divergente d’une analyse bloquée ou indisponible. En cas d’annulation, la vérification s’arrête à son prochain point de contrôle.
 
 Choisissez **Exporter le rapport HTML** pour obtenir un dossier lisible et **Exporter le rejeu en JSON** pour conserver un bilan exploitable par un programme. Gardez le manifeste JSON pour rouvrir le dossier.
+
+Le rapport s’ouvre sur les détails du dossier et vos conclusions. Sous **Contenu du rapport**, dans la page Intégrité, choisissez s’il inclut les annotations et l’historique des analyses ; choisissez les résultats avec **Inclure dans le rapport** dans la page Résultats. Les résultats omis restent dans le dossier et dans la vérification, et le rapport indique combien ont été écartés.

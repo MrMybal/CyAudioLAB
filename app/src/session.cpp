@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "listening.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -72,7 +73,7 @@ struct MonoAudio {
 MonoAudio read_mono(const fs::path& path, int stream, ChannelSelection channel,
     std::uint64_t first, std::optional<std::uint64_t> limit) {
     AudioBuffer audio{{}, 0, 1};
-    const auto result = decode_blocks(path, [&](const AudioBlock& block) {
+    const auto collect = [&](const AudioBlock& block) {
         const auto end = block.first_frame + block.audio.frame_count();
         if (end <= first) return true;
         const auto offset = static_cast<std::size_t>(std::max(first, block.first_frame) - block.first_frame);
@@ -80,9 +81,12 @@ MonoAudio read_mono(const fs::path& path, int stream, ChannelSelection channel,
         const auto mono = select_audio({samples, block.audio.sample_rate, block.audio.channels}, {{}, channel});
         audio.interleaved.insert(audio.interleaved.end(), mono.interleaved.begin(), mono.interleaved.end());
         return true;
-    }, {stream, limit});
-    audio.sample_rate = result.track.sample_rate;
-    return {std::move(audio), result};
+    };
+    // Uncompressed PCM is positioned directly; other formats are decoded from their start to keep exact frame numbers.
+    auto result = first ? decode_blocks_at(path, first, collect, {stream, limit}) : std::nullopt;
+    if (!result) result = decode_blocks(path, collect, {stream, limit});
+    audio.sample_rate = result->track.sample_rate;
+    return {std::move(audio), *result};
 }
 
 std::shared_ptr<const ui::SignalDisplay> make_preview(const AudioBuffer& audio, std::uint64_t begin,
@@ -493,7 +497,24 @@ void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs
         {"tool_name", ui::tool_info(request.tool).label}, {"stream", std::to_string(request.stream_index)}});
 }
 
-Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from) {
+void update_case(Session& session, std::string title, CaseInformation information, ReportSettings report) {
+    auto changed = session.document;
+    changed.title = std::move(title);
+    changed.information = std::move(information);
+    changed.report = std::move(report);
+    static_cast<void>(serialize_case(changed)); // Rejects invalid report settings before they reach the case.
+    const bool details = changed.title != session.document.title || changed.information != session.document.information;
+    const bool report_changed = changed.report != session.document.report;
+    if (!details && !report_changed) return;
+    session.document = std::move(changed);
+    // Unlike an analysis, these changes leave the measurements untouched: the last verification stays valid.
+    if (details) session.document.history.push_back({timestamp(), {}, "case-information", {}});
+    if (report_changed) session.document.history.push_back({timestamp(), {}, "report-settings", {}});
+    session.dirty = true;
+}
+
+Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from,
+    const ui::ListeningOptions& listening) {
     auto source = current_source(session);
     source.path = session.directory / source.path;
     if (!verify_source(source)) throw Error(ErrorCode::integrity, "Audio source failed SHA-256 verification");
@@ -504,6 +525,7 @@ Playback audition(const Session& session, const ui::AnalysisRequest& selection, 
     auto result = read_mono(source.path, selection.stream_index, selection.channel, start,
         selection.frames ? selection.frames->end : start + ten_minutes);
     if (selection.band) result.buffer = listen_band(result.buffer.view(), *selection.band);
+    enhance(result.buffer, listening);
     return {std::move(result.buffer), start};
 }
 

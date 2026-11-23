@@ -1,5 +1,7 @@
+#include "listening.hpp"
 #include "session.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -42,6 +44,43 @@ void roundtrip(const fs::path& work) {
         && session.overview->peaks.size() * session.overview->frames_per_point >= 16000, "Overview does not cover the track");
     const auto initial_sha = session.source()->sha256;
     {
+        // Positioned PCM reading returns exactly the decoded samples; listening aids change only the playback.
+        const ui::AnalysisRequest range{ui::Tool::signal_preview, session.stream, FrameRange{2000, 9000}, {}, {}, {}};
+        const auto positioned = audition(session, range);
+        const auto whole = decode(input);
+        require(positioned.begin == 2000 && positioned.audio.interleaved.size() == 7000
+            && std::equal(positioned.audio.interleaved.begin(), positioned.audio.interleaved.end(), whole.audio.interleaved.begin() + 2000),
+            "Positioned playback differs from a decode from the start");
+        ui::ListeningOptions loud;
+        loud.normalize = true;
+        const auto normalized = audition(session, range, {}, loud);
+        float peak = 0;
+        for (const auto sample : normalized.audio.interleaved) peak = std::max(peak, std::abs(sample));
+        require(std::abs(peak - std::pow(10.0F, -1.0F / 20)) < 1e-3F && session.document.analyses.empty(),
+            "Normalization did not reach -1 dBFS or was recorded");
+    }
+    {
+        // Steady noise everywhere and a tone in the second half: the noise-only half must become much quieter.
+        std::vector<float> samples(32000);
+        std::uint32_t seed = 12345;
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            seed = seed * 1664525U + 1013904223U;
+            const auto noise = (static_cast<float>(seed >> 8) / 16777216.0F - 0.5F) * 0.1F;
+            const auto tone = i >= 16000 ? 0.5F * static_cast<float>(std::sin(2 * std::numbers::pi * 1000 * static_cast<double>(i) / 8000)) : 0.0F;
+            samples[i] = noise + tone;
+        }
+        const auto rms = [](const std::vector<float>& values, std::size_t begin, std::size_t end) {
+            double sum = 0;
+            for (auto i = begin; i < end; ++i) sum += values[i] * values[i];
+            return std::sqrt(sum / static_cast<double>(end - begin));
+        };
+        const auto noise_before = rms(samples, 2000, 14000);
+        const auto tone_before = rms(samples, 18000, 30000);
+        reduce_noise(samples, 1.0F);
+        require(rms(samples, 2000, 14000) < noise_before * 0.4 && rms(samples, 18000, 30000) > tone_before * 0.85,
+            "Noise reduction did not lower the noise while keeping the tone");
+    }
+    {
         // A detailed view is displayed without being recorded in the case.
         auto view = session;
         load_view(view, {ui::Tool::signal_preview, view.stream, FrameRange{2000, 9000}, {}, {1024, 256}, {}});
@@ -70,11 +109,28 @@ void roundtrip(const fs::path& work) {
     delete_annotation(session, session.document.annotations.back().id);
     require(session.document.annotations.size() == 1 && session.document.annotations.front().label == "mark"
         && session.document.history.back().operation == "annotation-delete", "Annotation deletion was not recorded");
+    {
+        // Case details and report settings are saved without invalidating a verification.
+        auto edited = session;
+        edited.replay = std::make_shared<CaseReplayReport>();
+        const auto excluded = edited.document.analyses.front().id;
+        update_case(edited, "Study", {"REF-1", "Examiner", {}, {}, {}, {}, "Conclusion"}, {{excluded}, true, false});
+        require(edited.document.title == "Study" && edited.document.information.reference == "REF-1"
+            && edited.document.report.excluded_results.size() == 1 && edited.replay && edited.dirty
+            && edited.document.history.back().operation == "report-settings", "Case details were not applied");
+        bool rejected = false;
+        try { update_case(edited, "Study", {}, {{"unknown"}, true, true}); }
+        catch (const Error& error) { rejected = error.code() == ErrorCode::format; }
+        require(rejected && edited.document.information.reference == "REF-1", "An unknown excluded result was accepted");
+        session = std::move(edited);
+        session.replay.reset();
+    }
     const auto manifest = work / "cases" / "study.json";
     save_project(session, manifest);
     auto restored = empty_session(work);
     open_case(restored, manifest);
-    require(!restored.dirty && restored.document.annotations.size() == 1, "Annotation did not survive save");
+    require(!restored.dirty && restored.document.annotations.size() == 1 && restored.document.information.reference == "REF-1"
+        && restored.document.report.excluded_results.size() == 1, "Annotation or case details did not survive save");
     require(restored.document.filtered_excerpts.size() == 1 &&
         verify_case_filtered_excerpt(restored.directory, restored.document.filtered_excerpts.front()),
         "Derived WAV was not carried into the saved case");

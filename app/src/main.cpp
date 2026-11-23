@@ -99,6 +99,7 @@ void translations() {
             "Molette : zoom temporel · Maj+molette : défilement · Glisser avec le bouton du milieu : déplacement · Glisser : sélection · Double-clic : effacer la sélection"},
         {"Model files", "Fichiers modèle"}, {"Analysis requires the AASIST model.", "L’analyse demande le modèle AASIST."},
         {"Unsaved changes", "Modifications non enregistrées"}, {"Error", "Erreur"},
+        {"Case details…", "Détails du dossier…"}, {"Repeat the passage", "Répéter le passage"},
     };
     cyui::TranslationCatalog catalog;
     for (const auto& [english, translation] : french) catalog.emplace(std::string("CyAudioLab.App.") + english, translation);
@@ -255,17 +256,25 @@ public:
         stream_.reset();
         playback_.reset();
         fed_ = 0;
+        total_ = 0;
     }
 
-    void play(app::Playback playback) {
+    void play(app::Playback playback, const ui::ListeningOptions& options) {
         stop();
         if (playback.audio.interleaved.empty()) return;
         const SDL_AudioSpec input{SDL_AUDIO_F32, 1, playback.audio.sample_rate};
         stream_.reset(SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &input, nullptr, nullptr));
         if (!stream_) throw audio::Error(audio::ErrorCode::io, SDL_GetError());
         playback_ = std::move(playback);
+        configure(options);
         feed();
         if (!SDL_ResumeAudioStreamDevice(stream_.get())) throw audio::Error(audio::ErrorCode::io, SDL_GetError());
+    }
+
+    // Loop and speed apply immediately; the speed changes the pitch as well.
+    void configure(const ui::ListeningOptions& options) {
+        loop_ = options.loop;
+        if (stream_) SDL_SetAudioStreamFrequencyRatio(stream_.get(), std::clamp(options.speed, 0.25F, 2.0F));
     }
 
     std::optional<std::uint64_t> update() {
@@ -275,12 +284,15 @@ public:
             stop();
             return {};
         }
-        if (queued == 0 && fed_ == playback_->audio.interleaved.size()) {
+        const auto size = playback_->audio.interleaved.size();
+        if (queued == 0 && fed_ == size && !loop_) {
             const auto last = playback_->begin + fed_;
             stop();
             return last;
         }
-        const auto position = playback_->begin + fed_ - std::min<std::size_t>(fed_, static_cast<std::size_t>(queued) / sizeof(float));
+        // total_ counts every fed sample, including earlier loops: the played sample wraps within the buffer.
+        const auto played = total_ - std::min<std::uint64_t>(total_, static_cast<std::uint64_t>(queued) / sizeof(float));
+        const auto position = playback_->begin + played % size;
         if (queued < playback_->audio.sample_rate * static_cast<int>(sizeof(float)) / 4) feed();
         return position;
     }
@@ -290,18 +302,22 @@ public:
 private:
     void feed() {
         const auto& audio = playback_->audio;
+        if (fed_ == audio.interleaved.size() && loop_) fed_ = 0;
         const auto count = std::min(audio.interleaved.size() - fed_, static_cast<std::size_t>(audio.sample_rate / 2));
         if (!count) return;
         if (!SDL_PutAudioStreamData(stream_.get(), audio.interleaved.data() + fed_, static_cast<int>(count * sizeof(float)))) {
             throw cy::audio::Error(cy::audio::ErrorCode::io, SDL_GetError());
         }
         fed_ += count;
-        if (fed_ == audio.interleaved.size()) SDL_FlushAudioStream(stream_.get());
+        total_ += count;
+        if (fed_ == audio.interleaved.size() && !loop_) SDL_FlushAudioStream(stream_.get());
     }
 
     std::unique_ptr<SDL_AudioStream, decltype(&SDL_DestroyAudioStream)> stream_{nullptr, SDL_DestroyAudioStream};
     std::optional<app::Playback> playback_;
     std::size_t fed_{};
+    std::uint64_t total_{};
+    bool loop_{};
 };
 
 enum class AppPage { settings, log };
@@ -342,6 +358,18 @@ public:
         handle(ui::Audition{selection});
     }
     bool observed_playback() const { return playhead_.value_or(0) > 0; }
+    // Loads the second half of the track as an unrecorded detailed view.
+    void smoke_view() {
+        const auto frames = session_->frames.value_or(0);
+        handle(ui::ViewRequest{{ui::Tool::signal_preview, session_->stream, audio::FrameRange{frames / 2, frames}, {}, {}, {}}});
+    }
+    // Three analyses requested at once: the first runs, the others wait in the queue.
+    void smoke_queue() {
+        for (const auto tool : {ui::Tool::channel_stats, ui::Tool::anomalies, ui::Tool::discontinuities}) {
+            handle(ui::AnalysisRequest{tool, session_->stream, {}, {}, {}, {}});
+        }
+    }
+    bool queue_empty() const { return queue_.empty(); }
     void show_page(ui::Page page) {
         workbench_.page = page;
         app_page_.reset();
@@ -377,7 +405,7 @@ public:
                 }
                 if (result->catalog) catalog_ = std::move(*result->catalog);
                 if (result->playback) {
-                    try { player_.play(std::move(*result->playback)); }
+                    try { player_.play(std::move(*result->playback), workbench_.listening); }
                     catch (const std::exception& error) { player_.stop(); fail(error.what()); }
                 }
                 if (!result->quiet) {
@@ -689,9 +717,9 @@ private:
         player_.stop();
         error_.clear();
         last_task_.clear();
-        jobs_.start([session = session_, selection = std::move(request.selection), start = playhead_] {
+        jobs_.start([session = session_, selection = std::move(request.selection), start = playhead_, listening = request.listening] {
             WorkResult result;
-            result.playback = app::audition(*session, selection, start);
+            result.playback = app::audition(*session, selection, start, listening);
             result.quiet = true;
             return result;
         });
@@ -704,6 +732,16 @@ private:
 
     void handle(const ui::DeleteAnnotation& request) {
         run([id = request.id](auto& session) { app::delete_annotation(session, id); }, tr_ui("Delete annotation"));
+    }
+
+    void handle(const ui::PlaybackSettings& request) {
+        player_.configure(request.listening);
+    }
+
+    void handle(ui::EditCase request) {
+        run([edit = std::move(request)](auto& session) mutable {
+            app::update_case(session, std::move(edit.title), std::move(edit.information), std::move(edit.report));
+        }, {}, true);
     }
 
     void handle(const ui::ViewRequest& request) {
@@ -774,6 +812,10 @@ private:
             if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
                 if (auto request = ui::playback_request(workbench_, data)) dispatch({std::move(*request)});
             }
+            if (ImGui::IsKeyPressed(ImGuiKey_L, false)) {
+                workbench_.listening.loop = !workbench_.listening.loop;
+                player_.configure(workbench_.listening);
+            }
             if (ImGui::IsKeyPressed(ImGuiKey_Home, false) && data.source) {
                 handle(ui::Seek{session_->stream, workbench_.use_range ? workbench_.frames.begin : 0});
             }
@@ -794,6 +836,11 @@ private:
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu(label("Case").c_str())) {
+            if (ImGui::MenuItem(label("Case details…").c_str(), nullptr, false, data.document && !busy)) {
+                ui::begin_case_edit(workbench_, session_->document);
+                app_page_.reset();
+            }
+            ImGui::Separator();
             if (ImGui::MenuItem(label("Verify the case (replay)").c_str(), "F5", false, data.document && !busy)) {
                 handle(ui::FileAction::replay_case);
                 show_page(ui::Page::integrity);
@@ -937,7 +984,7 @@ private:
         if (cyui::beginModal(label("Keyboard shortcuts").c_str(), &show_shortcuts_, 560)) {
             constexpr std::pair<const char*, const char*> rows[]{
                 {"Ctrl+O", "Open an audio file"}, {"Ctrl+Shift+O", "Open a case"}, {"Ctrl+S", "Save the case"},
-                {"Ctrl+Shift+S", "Save the case under a new name"}, {"Space", "Play or stop"},
+                {"Ctrl+Shift+S", "Save the case under a new name"}, {"Space", "Play or stop"}, {"L", "Repeat the passage"},
                 {"Home", "Cursor to the start of the selection"}, {"Ctrl+Enter", "Run the selected analysis"},
                 {"F5", "Verify the case"}, {"Esc", "Cancel the running task"}, {"Ctrl+1 … Ctrl+5", "Go to a page"},
                 {"Ctrl+F", "Filter a list"}, {"F1", "Open the manual"}};
@@ -1243,9 +1290,27 @@ int desktop(DesktopArgs args) {
                 app.smoke_listen();
                 ++smoke_phase;
             } else if (smoke_phase == 3 && app.observed_playback()) {
+                app.smoke_view();
+                ++smoke_phase;
+            } else if (smoke_phase == 4) {
+                const auto* signal = app.session().signal.get();
+                if (!signal || !app.session().frames || signal->coverage.begin != *app.session().frames / 2
+                    || !app.session().document.channel_stats.empty()) {
+                    throw std::runtime_error("Desktop detailed view was not loaded or was recorded");
+                }
+                app.smoke_queue();
+                ++smoke_phase;
+            } else if (smoke_phase == 5 && app.queue_empty()) {
+                const auto& document = app.session().document;
+                if (document.channel_stats.size() != 1 || document.discontinuity_inspections.size() != 1
+                    || !std::ranges::any_of(document.analyses, [](const audio::RecordedAnalysis& record) {
+                        return std::holds_alternative<std::vector<audio::Finding>>(record.measurements);
+                    })) {
+                    throw std::runtime_error("Desktop analysis queue did not run every request");
+                }
                 if (args.capture_page) app.show_page(static_cast<ui::Page>(*args.capture_page));
                 ++smoke_phase;
-            } else if (smoke_phase == 4 && ++capture_frames > 3) {
+            } else if (smoke_phase == 6 && ++capture_frames > 3) {
                 smoke_complete = true;
             }
         }

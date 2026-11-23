@@ -4,7 +4,7 @@ title: Manuel CyAudioLab
 description: Ouvrir un enregistrement et choisir le parcours d’investigation.
 section: Premiers pas
 order: 0
-sourceRevision: 2
+sourceRevision: 3
 ---
 
 CyAudioLab examine des enregistrements locaux et conserve les mesures et pièces nécessaires à leur rejeu. L’interface autonome présente le même moteur d’analyse que celui proposé aux applications C++.
@@ -37,7 +37,15 @@ La **Vue d’ensemble** liste alors les pièces du dossier avec leur format, leu
 - [Comparer des enregistrements et contrôler la provenance](doc:analysis#forensic-tools).
 - [Enregistrer, rouvrir et vérifier un dossier](doc:evidence#replay).
 
-La carte **Étapes suivantes** de la vue d’ensemble suit l’enchaînement habituel : ouvrir, analyser, annoter, enregistrer, vérifier et exporter.
+La carte **Étapes suivantes** de la vue d’ensemble suit l’enchaînement habituel : décrire le dossier, ouvrir, analyser, annoter, enregistrer, vérifier, rédiger les conclusions et exporter.
+
+## Décrire le dossier {#case-details}
+
+Choisissez **Ajouter les détails** dans la carte **Détails du dossier** de la vue d’ensemble, ou **Dossier → Détails du dossier…**. Saisissez la référence du dossier, l’enquêteur ou l’expert, l’organisme, le demandeur, la date de réception de la pièce et ses conditions d’acquisition (scellés, supports, chaîne de traçabilité), puis vos conclusions. Ces informations ouvrent le rapport HTML. Les modifier n’invalide pas une vérification : elles ne changent aucune mesure.
+
+## Points d’intérêt {#points-of-interest}
+
+La carte **Points d’intérêt** regroupe les indices de tous les outils qui tombent à moins d’une seconde les uns des autres. Les instants où plusieurs outils différents concordent, par exemple un saut de niveau trouvé par la recherche de discontinuités et un écrêtage trouvé par la recherche d’anomalies, apparaissent en premier. Cliquez sur un temps pour afficher cet instant dans la page Signal.
 
 ## Réglages et journal d’activité {#options}
 
@@ -50,6 +58,7 @@ La carte **Étapes suivantes** de la vue d’ensemble suit l’enchaînement hab
 | Ctrl+O / Ctrl+Maj+O | Ouvrir un fichier audio / un dossier |
 | Ctrl+S / Ctrl+Maj+S | Enregistrer le dossier / l’enregistrer sous un autre nom |
 | Espace | Lire ou arrêter |
+| L | Répéter le passage |
 | Origine | Curseur au début de la sélection |
 | Ctrl+Entrée | Lancer l’analyse choisie |
 | F5 | Vérifier le dossier |

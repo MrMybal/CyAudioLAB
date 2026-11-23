@@ -112,6 +112,11 @@ using AudioBlockCallback = std::function<bool(const AudioBlock&)>;
     const AudioBlockCallback& callback, const DecodeOptions& options = {});
 [[nodiscard]] CYAUDIOLAB_API DecodedAudio decode(const std::filesystem::path& file,
     const DecodeOptions& options = {});
+// Starts decoding at first_frame when that position maps exactly to the file: uncompressed PCM in WAV, W64 or AIFF.
+// Block frame numbers and max_frames are absolute, as with decode_blocks, and frames_decoded is the absolute end.
+// Returns nothing, before calling the callback, when the stream cannot be positioned exactly: decode from the start then.
+[[nodiscard]] CYAUDIOLAB_API std::optional<DecodeResult> decode_blocks_at(const std::filesystem::path& file,
+    std::uint64_t first_frame, const AudioBlockCallback& callback, const DecodeOptions& options = {});
 [[nodiscard]] CYAUDIOLAB_API AudioBuffer resample(AudioView audio, int target_sample_rate);
 // Lists demuxers available in the linked FFmpeg, including audiovisual containers.
 [[nodiscard]] CYAUDIOLAB_API std::vector<InputFormat> input_formats();

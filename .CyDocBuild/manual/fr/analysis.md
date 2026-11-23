@@ -4,14 +4,18 @@ title: Analyser un enregistrement
 description: Sélectionner l’audio, examiner le spectre et choisir un outil d’investigation.
 section: Investigation
 order: 10
-sourceRevision: 2
+sourceRevision: 3
 ---
 
 ## Parcourir l’enregistrement {#navigation}
 
 La page **Signal** présente toute la piste dans le navigateur placé en haut. La zone encadrée correspond à la partie chargée en détail au-dessous. Cliquez dans le navigateur pour y centrer la vue détaillée, ou faites glisser pour choisir la plage à charger. Les annotations et les constatations y figurent sous forme de repères colorés.
 
-Les vues détaillées partagent le même axe temporel : la bande des repères, la forme d’onde et sa règle, le spectrogramme et le spectre moyen. La molette zoome, Maj+molette fait défiler et le bouton du milieu déplace la vue. Après un fort zoom sur une longue plage, choisissez **Charger la plage visible en pleine résolution** dans la barre d’outils. Cette barre masque ou affiche aussi les repères, le spectrogramme et le spectre, et son réglage **Plancher** masque le bruit de fond du spectrogramme. Le chargement d’une vue n’inscrit rien dans le dossier.
+Les vues détaillées partagent le même axe temporel : la bande des repères, la forme d’onde et sa règle, le spectrogramme et le spectre moyen. La molette zoome, Maj+molette fait défiler et le bouton du milieu déplace la vue. Après un fort zoom sur une longue plage, choisissez **Charger la plage visible en pleine résolution** dans la barre d’outils. Cette barre masque ou affiche aussi les repères, le spectrogramme et le spectre, et son réglage **Plancher** masque le bruit de fond du spectrogramme. Le chargement d’une vue n’inscrit rien dans le dossier. Les fichiers PCM non compressés (WAV, W64, AIFF) sont lus directement à la position demandée : la fin d’un long enregistrement se charge aussi vite que son début. Les formats compressés sont décodés depuis leur début afin de garder des numéros de trames exacts. Une vue détaillée couvre au plus environ 12 millions de trames, soit environ 4 minutes à 48 kHz.
+
+## Mesurer sur le spectrogramme {#measure}
+
+Survolez le spectrogramme pour lire le temps, la fréquence et le niveau sous le pointeur. Un clic droit pose une référence de mesure : l’info-bulle affiche alors aussi l’écart de temps (avec la cadence de répétition correspondante), l’écart de fréquence et l’écart de niveau. Elle sert à mesurer l’espacement des harmoniques, la durée d’une tonalité ou la cadence d’un bruit périodique. Le bouton règle de la barre d’outils efface la référence. Le bouton d’échelle passe l’axe des fréquences en échelle logarithmique, qui étale les basses fréquences où se trouvent le ronflement secteur et les fondamentales de la voix ; Ctrl+molette zoome en fréquence.
 
 ## Sélectionner le temps, les canaux et les fréquences {#selection}
 
@@ -20,6 +24,8 @@ Faites glisser sur la forme d’onde pour sélectionner un passage. Un clic plac
 Sous **Canaux**, choisissez un canal unique, le mixage mono ou la différence de deux canaux. Sous **Bande de fréquences**, activez une bande ou choisissez un préréglage comme la voix téléphonique ou le ronflement secteur.
 
 Appuyez sur **Espace** ou choisissez **Lire la sélection** pour écouter. Lorsqu’une bande est activée, la lecture est filtrée sur cette bande. Sans sélection, la lecture part du curseur.
+
+La section **Écoute** propose des aides pour les enregistrements difficiles : **Boucle** répète le passage (aussi avec **L** ou le bouton de boucle de la barre de commandes), **Vitesse** ralentit ou accélère la lecture de 0,25x à 2x (la hauteur du son change aussi), **Normaliser** remonte le passage à une crête de -1 dBFS, **Gain** ajoute jusqu’à 30 dB et **Réduction de bruit** soustrait le bruit continu estimé sur les parties les plus calmes du passage. Les préréglages de bande, comme la voix téléphonique, la suppression du grondement (passe-haut) ou du souffle (passe-bas), filtrent ce que vous entendez. Ces aides ne changent que ce que vous entendez : elles ne modifient jamais la pièce ni les résultats enregistrés, et la réduction de bruit peut créer des artefacts ; ne jugez donc jamais la pièce sur un audio traité.
 
 ## Lancer une analyse {#measurements}
 
@@ -44,7 +50,7 @@ Les outils qui demandent un autre fichier affichent un bouton **Choisir…** dan
 
 ## Lire les résultats {#results}
 
-La page **Résultats** liste chaque résultat enregistré avec sa plage et un court résumé. Filtrez la liste par texte ou par type. Sélectionnez un résultat pour lire son détail : graphiques pour les spectres, spectrogrammes, formes d’onde et traces ENF, tableaux pour les constatations, discontinuités, écarts de comparaison, symboles DTMF et segments de voix. **Afficher dans le signal** et les boutons fléchés des tableaux sélectionnent le passage et l’affichent dans la page Signal.
+La page **Résultats** liste chaque résultat enregistré avec sa plage et un court résumé. Filtrez la liste par texte ou par type. Sélectionnez un résultat pour lire son détail : graphiques pour les spectres, spectrogrammes, formes d’onde et traces ENF, tableaux pour les constatations, discontinuités, écarts de comparaison, symboles DTMF et segments de voix. **Afficher dans le signal** et les boutons fléchés des tableaux sélectionnent le passage et l’affichent dans la page Signal. Une comparaison d’enregistrements dessine aussi les deux enregistrements l’un au-dessus de l’autre, avec les passages alignés reliés et les passages manquants, ajoutés et répétés mis en évidence. **Inclure dans le rapport** choisit si le résultat figure dans le rapport HTML.
 
 ## Évaluer une voix de synthèse {#speech}
 

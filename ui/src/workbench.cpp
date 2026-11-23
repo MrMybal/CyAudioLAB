@@ -192,7 +192,8 @@ void edit_band(FrequencyBand& band, int rate) {
     struct Preset { const char* name; double low; double high; };
     constexpr Preset presets[]{{"Full band", 0, 0}, {"Telephone speech (300–3400 Hz)", 300, 3400},
         {"Speech intelligibility (500–4000 Hz)", 500, 4000}, {"Mains hum (40–70 Hz)", 40, 70},
-        {"Low rumble (20–150 Hz)", 20, 150}, {"High frequencies (above 4 kHz)", 4000, 0}};
+        {"Low rumble (20–150 Hz)", 20, 150}, {"High frequencies (above 4 kHz)", 4000, 0},
+        {"Remove rumble (high-pass 150 Hz)", 150, 0}, {"Remove hiss (low-pass 4 kHz)", 0, 4000}};
     const auto nyquist = rate / 2.0;
     cyui::property(tr("Preset").c_str());
     ImGui::SetNextItemWidth(-1);
@@ -360,6 +361,11 @@ void command_bar(WorkbenchState& state, const WorkbenchData& data, std::vector<R
         const auto band_tip = tr("Band listening: play only the chosen frequency band");
         if (cyui::iconButton(cyui::icon::headphone, band_tip.c_str(), state.use_band)) state.use_band = !state.use_band;
         ImGui::SameLine(0, cyui::dp(2));
+        if (cyui::iconButton(cyui::icon::loop, tr("Repeat the passage").c_str(), state.listening.loop)) {
+            state.listening.loop = !state.listening.loop;
+            if (data.playing) requests.emplace_back(PlaybackSettings{state.listening});
+        }
+        ImGui::SameLine(0, cyui::dp(2));
         if (cyui::iconButton(cyui::icon::previous, tr("Cursor to start (Home)").c_str()) && track) {
             requests.emplace_back(Seek{track->stream_index, state.use_range ? state.frames.begin : 0});
         }
@@ -373,6 +379,12 @@ void command_bar(WorkbenchState& state, const WorkbenchData& data, std::vector<R
         ImGui::TextUnformatted(cursor.c_str());
     }
     cyui::tooltip(tr("Cursor position").c_str());
+    if (state.listening.speed != 1.0F) {
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        cyui::badge((detail::fixed(state.listening.speed, 2) + "x").c_str(), cyui::Tone::info);
+        cyui::tooltip(tr("Playback speed").c_str());
+    }
     if (const auto range = selection(state); range && rate > 0) {
         ImGui::SameLine(0, cyui::dp(12));
         ImGui::AlignTextToFramePadding();
@@ -397,6 +409,10 @@ void command_bar(WorkbenchState& state, const WorkbenchData& data, std::vector<R
 }
 
 // ---------------------------------------------------------------- Overview page
+
+void case_card(WorkbenchState& state, const WorkbenchData& data);
+void case_editor(WorkbenchState& state, const WorkbenchData& data, std::vector<Request>& requests);
+void points_card(WorkbenchState& state, const WorkbenchData& data, const AudioTrack& track, std::vector<Request>& requests);
 
 void step_card(const char* id, const char* icon, const char* title, const char* text) {
     if (cyui::beginCard(id, nullptr, 118)) {
@@ -567,6 +583,7 @@ void overview_page(WorkbenchState& state, const WorkbenchData& data, std::vector
         }
 
         ImGui::TableNextColumn();
+        case_card(state, data);
         if (track) {
             if (cyui::beginCard("##triage", tr("Quick triage").c_str())) {
                 ImGui::PushTextWrapPos(0);
@@ -583,6 +600,7 @@ void overview_page(WorkbenchState& state, const WorkbenchData& data, std::vector
         }
         if (cyui::beginCard("##next", tr("Next steps").c_str())) {
             checklist_item(data.source != nullptr, "Open the evidence", nullptr, [] {});
+            checklist_item(!document.information.empty(), "Describe the case", "Add details", [&] { begin_case_edit(state, document); });
             checklist_item(results > 0, "Run analyses", "Analyze", [&] { state.page = Page::signal; state.inspector_tab = 1; });
             checklist_item(!document.annotations.empty(), "Annotate relevant passages", "Annotate",
                 [&] { state.page = Page::signal; state.inspector_tab = 2; });
@@ -590,10 +608,140 @@ void overview_page(WorkbenchState& state, const WorkbenchData& data, std::vector
                 [&] { requests.emplace_back(FileAction::save_case); });
             checklist_item(data.replay && data.replay->matches_recorded, "Verify the case", "Verify",
                 [&] { requests.emplace_back(FileAction::replay_case); });
+            checklist_item(!document.information.conclusions.empty(), "Write the conclusions", "Conclusions",
+                [&] { begin_case_edit(state, document); });
             checklist_item(false, "Export the report", "Export", [&] { requests.emplace_back(FileAction::export_html); });
         }
         cyui::endCard();
+        if (track) points_card(state, data, *track, requests);
         ImGui::EndTable();
+    }
+    case_editor(state, data, requests);
+}
+
+
+// ---------------------------------------------------------------- Case details and points of interest
+
+struct Cluster {
+    FrameRange frames;
+    std::vector<MarkerKind> kinds;
+    std::size_t count{};
+};
+
+// Groups the indications of every tool that start within one second of the first one of a group, so that a point
+// stays a precise moment even in speech, where indications follow each other closely. Passages where several
+// different tools agree come first.
+std::vector<Cluster> points_of_interest(std::vector<Marker> markers, int rate) {
+    std::erase_if(markers, [](const Marker& marker) { return marker.kind == MarkerKind::annotation; });
+    std::ranges::sort(markers, {}, [](const Marker& marker) { return marker.frames.begin; });
+    const auto window = static_cast<std::uint64_t>(std::max(rate, 1));
+    std::vector<Cluster> clusters;
+    for (const auto& marker : markers) {
+        if (clusters.empty() || marker.frames.begin > clusters.back().frames.begin + window) {
+            clusters.push_back({marker.frames, {}, 0});
+        }
+        auto& cluster = clusters.back();
+        // A long indication (a silence, a whole-range finding) must not stretch the point beyond its window.
+        cluster.frames.end = std::max(cluster.frames.end, std::min(marker.frames.end, cluster.frames.begin + window));
+        if (std::ranges::find(cluster.kinds, marker.kind) == cluster.kinds.end()) cluster.kinds.push_back(marker.kind);
+        ++cluster.count;
+    }
+    std::ranges::stable_sort(clusters, [](const Cluster& a, const Cluster& b) {
+        return a.kinds.size() != b.kinds.size() ? a.kinds.size() > b.kinds.size() : a.count > b.count;
+    });
+    return clusters;
+}
+
+void points_card(WorkbenchState& state, const WorkbenchData& data, const AudioTrack& track, std::vector<Request>& requests) {
+    if (!data.document) return;
+    const auto clusters = points_of_interest(detail::collect_markers(*data.document, data.source->sha256, track.stream_index),
+        track.sample_rate);
+    if (cyui::beginCard("##points", tr("Points of interest").c_str())) {
+        if (clusters.empty()) {
+            ImGui::PushTextWrapPos(0);
+            cyui::textFaint("%s", tr("No indication yet. Run the quick triage or other analyses: the passages they flag are ranked here.").c_str());
+            ImGui::PopTextWrapPos();
+        } else {
+            ImGui::PushTextWrapPos(0);
+            cyui::textDim("%s", tr("Passages flagged by several different tools come first.").c_str());
+            ImGui::PopTextWrapPos();
+            const auto shown = std::min<std::size_t>(clusters.size(), 8);
+            for (std::size_t i = 0; i < shown; ++i) {
+                const auto& cluster = clusters[i];
+                const cyui::ItemScope id(i);
+                const auto when = detail::range_text(cluster.frames, track.sample_rate);
+                if (cyui::linkText((when + "###point").c_str())) detail::focus_range(state, data, cluster.frames, requests);
+                cyui::tooltip(tr("Show in signal").c_str());
+                for (const auto kind : cluster.kinds) {
+                    ImGui::SameLine();
+                    cyui::textColoured(detail::marker_colour(kind), "%s", detail::tr(detail::marker_label(kind)).c_str());
+                }
+                if (cluster.kinds.size() > 1) {
+                    ImGui::SameLine();
+                    cyui::badge((std::to_string(cluster.kinds.size()) + " " + tr("tools")).c_str(), cyui::Tone::warning);
+                }
+            }
+            if (clusters.size() > shown) cyui::textFaint("+%zu", clusters.size() - shown);
+        }
+    }
+    cyui::endCard();
+}
+
+void case_card(WorkbenchState& state, const WorkbenchData& data) {
+    const auto& document = *data.document;
+    const auto& info = document.information;
+    if (cyui::beginCard("##case-details", tr("Case details").c_str())) {
+        if (info.empty()) {
+            ImGui::PushTextWrapPos(0);
+            cyui::textDim("%s", tr("Add the case reference, the examiner and your conclusions: they open the report.").c_str());
+            ImGui::PopTextWrapPos();
+        } else if (cyui::beginProperties("##case-information", 110)) {
+            const std::pair<const char*, const std::string*> fields[]{{"Case reference", &info.reference}, {"Examiner", &info.examiner},
+                {"Organization", &info.organization}, {"Requested by", &info.requester}, {"Evidence received", &info.received},
+                {"Acquisition", &info.acquisition}, {"Conclusions", &info.conclusions}};
+            for (const auto& [name, value] : fields) {
+                if (value->empty()) continue;
+                cyui::property(tr(name).c_str());
+                const auto line = value->substr(0, value->find_first_of("\r\n"));
+                ImGui::TextUnformatted(line.size() > 90 ? (line.substr(0, 90) + "…").c_str() : line.c_str());
+                if (line != *value || line.size() > 90) cyui::tooltip(value->c_str());
+            }
+            cyui::endProperties();
+        }
+        const cyui::ScopedDisabled disabled(data.busy);
+        if (cyui::iconTextButton(cyui::icon::edit, label(info.empty() ? "Add details" : "Edit details").c_str())) {
+            begin_case_edit(state, document);
+        }
+    }
+    cyui::endCard();
+}
+
+void case_editor(WorkbenchState& state, const WorkbenchData& data, std::vector<Request>& requests) {
+    if (!data.document || !state.editing_case) return;
+    if (cyui::beginModal(label("Case details").c_str(), &state.editing_case, 640)) {
+        auto& info = state.information_draft;
+        if (cyui::beginProperties("##case-editor", 150)) {
+            cyui::property(tr("Title").c_str());
+            ImGui::SetNextItemWidth(-1);
+            detail::input_text("##title", state.title_draft);
+            const std::pair<const char*, std::string*> lines[]{{"Case reference", &info.reference}, {"Examiner", &info.examiner},
+                {"Organization", &info.organization}, {"Requested by", &info.requester}, {"Evidence received", &info.received}};
+            for (const auto& [name, value] : lines) {
+                const cyui::ScopedID id(name);
+                cyui::property(tr(name).c_str());
+                ImGui::SetNextItemWidth(-1);
+                detail::input_text("##value", *value);
+            }
+            cyui::property(tr("Acquisition").c_str(), tr("How, when and from whom the evidence was obtained, seals and media.").c_str());
+            detail::input_text("##acquisition", info.acquisition, nullptr, true, cyui::dp(70));
+            cyui::property(tr("Conclusions").c_str(), tr("Your findings in plain words. They appear at the top of the report.").c_str());
+            detail::input_text("##conclusions", info.conclusions, nullptr, true, cyui::dp(130));
+            cyui::endProperties();
+        }
+        if (cyui::modalButtons("Save", "Cancel") == 1) {
+            requests.emplace_back(EditCase{state.title_draft, state.information_draft, data.document->report});
+        }
+        cyui::endModal();
     }
 }
 
@@ -652,6 +800,36 @@ void inspector_selection(WorkbenchState& state, const WorkbenchData& data, const
     }
     if (!data.playback_available) cyui::textFaint("%s", tr("No audio output is available.").c_str());
     else if (state.use_band) cyui::textFaint("%s", tr("Playback is filtered to the band.").c_str());
+    auto& listening = state.listening;
+    const auto before = listening;
+    if (cyui::beginProperties("##listening", 92)) {
+        cyui::property(tr("Loop").c_str());
+        cyui::toggleSwitch(label("Repeat the passage").c_str(), &listening.loop);
+        cyui::property(tr("Speed").c_str(), tr("Slows down or speeds up playback. The pitch changes with the speed.").c_str());
+        cyui::sliderBar("##speed", &listening.speed, 0.25F, 2.0F, "%.2fx", -1);
+        cyui::property(tr("Normalize").c_str(), tr("Raises the passage so that its peak reaches -1 dBFS, to hear faint speech.").c_str());
+        cyui::toggleSwitch(label("Peak to -1 dBFS").c_str(), &listening.normalize);
+        cyui::property(tr("Gain").c_str());
+        cyui::sliderBar("##gain", &listening.gain_db, -24, 30, "%+.0f dB", -1);
+        cyui::property(tr("Noise reduction").c_str(), tr("Spectral subtraction estimated on the quietest parts of the passage. "
+            "It eases listening but can create artefacts: never use it to judge the evidence.").c_str());
+        cyui::toggleSwitch(label("Reduce steady noise").c_str(), &listening.reduce_noise);
+        if (listening.reduce_noise) {
+            cyui::property(tr("Strength").c_str());
+            cyui::sliderBar("##noise-strength", &listening.noise_reduction, 0.1F, 1.0F, "%.0f %%", -1);
+        }
+        cyui::endProperties();
+    }
+    listening.speed = std::clamp(listening.speed, 0.25F, 2.0F);
+    listening.noise_reduction = std::clamp(listening.noise_reduction, 0.1F, 1.0F);
+    if (data.playing && (listening.loop != before.loop || listening.speed != before.speed)) {
+        requests.emplace_back(PlaybackSettings{listening});
+    }
+    if (data.playing && (listening.normalize != before.normalize || listening.gain_db != before.gain_db
+        || listening.reduce_noise != before.reduce_noise || listening.noise_reduction != before.noise_reduction)) {
+        cyui::textFaint("%s", tr("Play again to apply the new settings.").c_str());
+    }
+    cyui::textFaint("%s", tr("Listening aids never change the evidence or the recorded results.").c_str());
 }
 
 void input_row(ToolInput input, const WorkbenchData& data, std::vector<Request>& requests, bool required) {
@@ -864,6 +1042,14 @@ void signal_toolbar(WorkbenchState& state, const WorkbenchData& data, const Audi
         if (cyui::iconButton(cyui::icon::grid, tr("Show the spectrogram").c_str(), signal.show_spectrogram)) signal.show_spectrogram = !signal.show_spectrogram;
         ImGui::SameLine(0, cyui::dp(2));
         if (cyui::iconButton(cyui::icon::equalizer, tr("Show the average spectrum").c_str(), signal.show_spectrum)) signal.show_spectrum = !signal.show_spectrum;
+        ImGui::SameLine(0, cyui::dp(2));
+        if (cyui::iconButton(cyui::icon::sort, tr("Logarithmic frequency scale").c_str(), signal.log_frequency)) signal.log_frequency = !signal.log_frequency;
+        ImGui::SameLine(0, cyui::dp(2));
+        {
+            const cyui::ScopedDisabled disabled(!signal.reference);
+            const auto tip = tr(signal.reference ? "Clear the measurement reference" : "Right click the spectrogram to set a measurement reference");
+            if (cyui::iconButton(cyui::icon::ruler, tip.c_str(), signal.reference.has_value())) signal.reference.reset();
+        }
         cyui::toolbarSeparator();
         const auto rate = track.sample_rate;
         {
@@ -1173,6 +1359,13 @@ void focus_range(WorkbenchState& state, const WorkbenchData& data, FrameRange fr
 
 } // namespace detail
 
+void begin_case_edit(WorkbenchState& state, const CaseDocument& document) {
+    state.title_draft = document.title;
+    state.information_draft = document.information;
+    state.editing_case = true;
+    state.page = Page::overview;
+}
+
 std::optional<Request> playback_request(const WorkbenchState& state, const WorkbenchData& data) {
     const auto* track = active_track(data);
     if (!track || !data.playback_available) return std::nullopt;
@@ -1182,7 +1375,7 @@ std::optional<Request> playback_request(const WorkbenchState& state, const Workb
     if (state.channel.mode == ChannelMode::difference && state.channel.channel == state.channel.other_channel) return std::nullopt;
     AnalysisRequest request{band ? Tool::filtered_excerpt : Tool::signal_preview, track->stream_index, selection(state),
         state.channel, state.fourier, band ? std::optional{state.band} : std::nullopt};
-    return Request{Audition{request}};
+    return Request{Audition{request, state.listening}};
 }
 
 std::optional<Request> analysis_request(const WorkbenchState& state, const WorkbenchData& data) {

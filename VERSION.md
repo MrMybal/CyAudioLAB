@@ -8,7 +8,8 @@
 
 - Codec support depends on the enabled FFmpeg demuxers and decoders.
 - C2PA and synthetic speech detection require their respective build options. The AASIST model evaluates a speech selection and reports a score or an inconclusive result.
-- The desktop loads the first 30 seconds in detail and draws a navigator for the whole track. A detailed view covers at most about 12 million frames (about 4 minutes at 48 kHz); choose another range in the navigator to examine the rest.
+- The desktop loads the first 30 seconds in detail and draws a navigator for the whole track. A detailed view covers at most about 12 million frames (about 4 minutes at 48 kHz); choose another range in the navigator to examine the rest. Uncompressed PCM (WAV, W64, AIFF) is read directly at the requested position; compressed formats are decoded from their start.
+- Noise reduction, normalization, gain and speed are listening aids only. The speed also changes the pitch.
 - Case manifests refer to the original audio files. Keep them at their recorded locations and carry the case assets alongside the manifest when sharing derived files.
 
 [Issues](https://github.com/MrMybal/CyAudioLAB/issues) · [Desktop build guide](app/README.md)

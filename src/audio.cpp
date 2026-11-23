@@ -300,6 +300,147 @@ DecodeResult decode_blocks(const std::filesystem::path& file, const AudioBlockCa
     return finish();
 }
 
+std::optional<DecodeResult> decode_blocks_at(const std::filesystem::path& file, std::uint64_t first_frame,
+    const AudioBlockCallback& callback, const DecodeOptions& options) {
+    if (!first_frame) return decode_blocks(file, callback, options);
+    if (!callback || (options.stream_index && *options.stream_index < 0)) {
+        throw Error(ErrorCode::invalid_argument, "Invalid audio decode options");
+    }
+    const Input input(file);
+    auto* format = input.format;
+    const int index = options.stream_index ? *options.stream_index
+        : av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+    if (index < 0 || static_cast<unsigned int>(index) >= format->nb_streams
+        || format->streams[index]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) {
+        throw Error(ErrorCode::unsupported, "Requested audio stream is unavailable");
+    }
+    const auto& stream = *format->streams[index];
+    const auto& parameters = *stream.codecpar;
+    const auto* descriptor = avcodec_descriptor_get(parameters.codec_id);
+    const std::string_view container = format->iformat->name;
+    // Only uncompressed PCM has no encoder delay or priming: a frame index is then an exact byte position.
+    const bool pcm = descriptor && std::string_view(descriptor->name).starts_with("pcm_")
+        && av_get_exact_bits_per_sample(parameters.codec_id) > 0;
+    if (!pcm || (container != "wav" && container != "w64" && container != "aiff") || parameters.sample_rate <= 0
+        || (stream.start_time != AV_NOPTS_VALUE && stream.start_time != 0)) {
+        return std::nullopt;
+    }
+    const AVRational frames_base{1, parameters.sample_rate};
+    const auto target = av_rescale_q(static_cast<std::int64_t>(std::min<std::uint64_t>(first_frame, static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() / 2))), frames_base,
+        stream.time_base);
+    if (static_cast<std::uint64_t>(av_rescale_q(target, stream.time_base, frames_base)) != first_frame
+        || avformat_seek_file(format, index, target, target, target, AVSEEK_FLAG_ANY) < 0) {
+        return std::nullopt;
+    }
+    const auto* decoder = avcodec_find_decoder(parameters.codec_id);
+    if (!decoder) throw Error(ErrorCode::unsupported, "Decoder unavailable for selected audio stream");
+    std::unique_ptr<AVCodecContext, AvDeleter<AVCodecContext, avcodec_free_context>> codec(avcodec_alloc_context3(decoder));
+    std::unique_ptr<AVPacket, AvDeleter<AVPacket, av_packet_free>> packet(av_packet_alloc());
+    std::unique_ptr<AVFrame, AvDeleter<AVFrame, av_frame_free>> frame(av_frame_alloc());
+    if (!codec || !packet || !frame) throw std::bad_alloc();
+    check_av(avcodec_parameters_to_context(codec.get(), &parameters), ErrorCode::decode, "Set decoder parameters");
+    codec->pkt_timebase = stream.time_base;
+    check_av(avcodec_open2(codec.get(), decoder, nullptr), ErrorCode::decode, "Open audio decoder");
+
+    const auto limit = options.max_frames;
+    detail::OperationCounter progress(OperationStage::decoding, OperationUnit::frames,
+        limit ? std::optional{*limit > first_frame ? *limit - first_frame : 0} : std::nullopt, 4096);
+    DecodeResult result{describe(stream)};
+    result.frames_decoded = first_frame;
+    std::optional<std::uint64_t> position; // Absolute frame of the next decoded sample.
+    bool exact = true;
+    bool delivered = false;
+    if (limit && *limit <= first_frame) {
+        result.end = DecodeEnd::frame_limit;
+        progress.finish(0);
+        return result;
+    }
+    std::vector<float> samples;
+    std::vector<float> part;
+    auto receive_frames = [&] {
+        for (;;) {
+            detail::check_operation_cancelled();
+            const int status = avcodec_receive_frame(codec.get(), frame.get());
+            if (status == AVERROR(EAGAIN) || status == AVERROR_EOF) return true;
+            check_av(status, ErrorCode::decode, "Decode audio frame");
+            if (frame->sample_rate != parameters.sample_rate || frame->ch_layout.nb_channels <= 0 || frame->nb_samples < 0) {
+                throw Error(ErrorCode::decode, "Invalid decoded audio frame");
+            }
+            if (!position) {
+                // The first frame after the seek must start at or before the target, at a known position.
+                if (frame->pts == AV_NOPTS_VALUE || delivered) {
+                    exact = false;
+                    return false;
+                }
+                const auto start = av_rescale_q(frame->pts, stream.time_base, frames_base);
+                if (start < 0 || static_cast<std::uint64_t>(start) > first_frame) {
+                    exact = false;
+                    return false;
+                }
+                position = static_cast<std::uint64_t>(start);
+                result.track.sample_rate = frame->sample_rate;
+                result.track.channels = frame->ch_layout.nb_channels;
+                char layout[128]{};
+                if (av_channel_layout_describe(&frame->ch_layout, layout, sizeof(layout)) >= 0) result.track.channel_layout = layout;
+            }
+            if (frame->ch_layout.nb_channels != result.track.channels) {
+                throw Error(ErrorCode::unsupported, "Audio stream changes sample rate or channel count");
+            }
+            const auto count = static_cast<std::uint64_t>(frame->nb_samples);
+            const auto skip = std::min(count, first_frame > *position ? first_frame - *position : 0);
+            auto end = *position + count;
+            if (limit) end = std::min(end, *limit);
+            const auto begin = *position + skip;
+            if (end > begin) {
+                interleave(*frame, static_cast<std::size_t>(end - *position), samples);
+                const auto channels = static_cast<std::size_t>(result.track.channels);
+                part.assign(samples.begin() + static_cast<std::ptrdiff_t>(skip * channels), samples.end());
+                const AudioBlock block{{part, result.track.sample_rate, result.track.channels}, begin,
+                    seconds(frame->pts + av_rescale_q(static_cast<std::int64_t>(skip), frames_base, stream.time_base), stream.time_base),
+                    seconds(1, stream.time_base)};
+                delivered = true;
+                result.frames_decoded = end;
+                const bool keep_decoding = callback(block);
+                progress.update(end - first_frame);
+                if (!keep_decoding) {
+                    result.end = DecodeEnd::stopped;
+                    return false;
+                }
+            }
+            *position += count;
+            av_frame_unref(frame.get());
+            if (limit && result.frames_decoded >= *limit && delivered) {
+                result.end = DecodeEnd::frame_limit;
+                return false;
+            }
+        }
+    };
+    for (;;) {
+        detail::check_operation_cancelled();
+        const int status = av_read_frame(format, packet.get());
+        if (status == AVERROR_EOF) break;
+        check_av(status, ErrorCode::decode, "Read media packet");
+        if (packet->stream_index == index) {
+            check_av(avcodec_send_packet(codec.get(), packet.get()), ErrorCode::decode, "Send audio packet");
+            const bool more = receive_frames();
+            av_packet_unref(packet.get());
+            if (!exact) return std::nullopt;
+            if (!more) {
+                progress.finish(result.frames_decoded - first_frame);
+                return result;
+            }
+        } else {
+            av_packet_unref(packet.get());
+        }
+    }
+    const int flushed = avcodec_send_packet(codec.get(), nullptr);
+    if (flushed != AVERROR_EOF) check_av(flushed, ErrorCode::decode, "Flush audio decoder");
+    receive_frames();
+    if (!exact) return std::nullopt;
+    progress.finish(result.frames_decoded - first_frame);
+    return result;
+}
+
 DecodedAudio decode(const std::filesystem::path& file, const DecodeOptions& options) {
     AudioBuffer audio;
     auto result = decode_blocks(file, [&audio](const AudioBlock& block) {

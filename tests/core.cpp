@@ -163,7 +163,7 @@ void check_evidence(const std::filesystem::path& dir) {
     const auto json = serialize_case(document);
     check(serialize_case(parse_case(json)) == json, "preserve UTF-8 annotation and source path in case round-trip");
     check(render_html_report(document).find("&lt;Signal&gt;") != std::string::npos, "escape HTML report annotations");
-    fails_with(ErrorCode::unsupported, [] { static_cast<void>(parse_case(R"({"schema_version":16})")); });
+    fails_with(ErrorCode::unsupported, [] { static_cast<void>(parse_case(R"({"schema_version":17})")); });
     check(inspect_provenance(path).status == (c2pa_available() ? ProvenanceStatus::missing : ProvenanceStatus::unavailable),
         "distinguish an unsigned WAV from a disabled C2PA backend");
     std::ofstream(path, std::ios::binary | std::ios::app) << "Tail";
@@ -263,6 +263,58 @@ void check_raw_tags() {
     check(serialize_case(restored) == json, "Round-trip non-UTF-8 media tags");
 }
 
+// Positioned PCM decoding must return exactly the samples of a decode from the start.
+void check_positioned_decode(const std::filesystem::path& dir) {
+    const auto file = dir / "positioned.wav";
+    write_wave(file);
+    const auto whole = decode(file);
+    for (const std::uint64_t first : {1ULL, 4095ULL, 5000ULL, 8191ULL}) {
+        std::vector<float> samples;
+        std::uint64_t next = first;
+        const auto result = decode_blocks_at(file, first, [&](const AudioBlock& block) {
+            check(block.first_frame == next, "Positioned blocks follow each other");
+            next += block.audio.frame_count();
+            samples.insert(samples.end(), block.audio.interleaved.begin(), block.audio.interleaved.end());
+            return true;
+        }, {std::nullopt, 7000});
+        check(result.has_value(), "Position a PCM WAV exactly");
+        constexpr std::uint64_t end = 7000;
+        const auto expected_frames = first < end ? end - first : 0;
+        check(samples.size() == expected_frames * 2 && result->frames_decoded == std::max(end, first),
+            "Positioned decode stops at the absolute frame limit");
+        check(std::equal(samples.begin(), samples.end(), whole.audio.interleaved.begin() + static_cast<std::ptrdiff_t>(first * 2)),
+            "Positioned samples equal a decode from the start");
+    }
+}
+
+void check_case_information() {
+    CaseDocument document;
+    document.title = "Case 42";
+    SourceFile source;
+    source.path = "call.wav";
+    source.sha256 = std::string(64, 'b');
+    source.byte_size = 44;
+    source.media.container = "wav";
+    source.media.audio_tracks.push_back({.stream_index = 0, .codec = "pcm_s16le", .sample_rate = 8000, .channels = 1});
+    document.sources.push_back(source);
+    document.history.push_back({"2026-11-23T10:00:00Z", source.sha256, "analysis", {}});
+    document.information = {"PV-2026/118", "A. Examiner", "Lab <North>", "Court", "2026-11-20", "USB key, sealed bag 7",
+        "No sign of editing was found."};
+    document.report.include_history = false;
+    const auto json = serialize_case(document);
+    check(json.find("\"schema_version\": 16") != std::string::npos, "Case information selects schema 16");
+    const auto restored = parse_case(json);
+    check(restored.information == document.information && restored.report == document.report,
+        "Round-trip case information and report settings");
+    const auto html = render_html_report(restored);
+    check(html.find("<h2>Case information</h2>") != std::string::npos && html.find("Lab &lt;North&gt;") != std::string::npos
+        && html.find("<h2>Conclusions</h2>") != std::string::npos && html.find("omits the analysis history") != std::string::npos
+        && html.find("Analysis history") == std::string::npos, "Report shows the case information and honours its settings");
+    auto unknown = document;
+    unknown.report.excluded_results.push_back("missing");
+    fails_with(ErrorCode::format, [&] { static_cast<void>(serialize_case(unknown)); });
+}
+
 int main(int argc, char** argv) {
     try {
         if (argc == 5 && std::string_view(argv[1]) == "--decode") {
@@ -276,6 +328,8 @@ int main(int argc, char** argv) {
             check(!input_formats().empty() && !ffmpeg_version().empty(), "report linked FFmpeg capabilities");
             check_dsp();
             check_raw_tags();
+            check_case_information();
+            check_positioned_decode(dir);
             check_evidence(dir);
             check_models(dir);
         } else {

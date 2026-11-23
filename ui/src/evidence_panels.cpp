@@ -404,6 +404,73 @@ void discontinuity_detail(const Detail& d, const RecordedDiscontinuityInspection
         }, 320);
 }
 
+// Two timelines, one per recording, with the aligned passages joined and the changes highlighted.
+void comparison_map(const RecordedComparison& record) {
+    const auto& report = record.report;
+    const auto reference_rate = report.reference_sample_rate > 0 ? report.reference_sample_rate : 1;
+    const auto compared_rate = report.compared_sample_rate > 0 ? report.compared_sample_rate : 1;
+    const auto reference_length = static_cast<double>(record.reference.frames_decoded) / reference_rate;
+    const auto compared_length = static_cast<double>(record.compared.frames_decoded) / compared_rate;
+    const auto longest = std::max({reference_length, compared_length, 1e-3});
+    const auto width = std::max(cyui::dp(80), ImGui::GetContentRegionAvail().x);
+    const auto lane = cyui::dp(18);
+    const auto gap = cyui::dp(46);
+    const auto label_room = ImGui::GetFontSize() + cyui::dp(4);
+    const auto origin = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##comparison-map", {width, label_room * 2 + lane * 2 + gap});
+    const bool hovered = ImGui::IsItemHovered();
+    auto* list = ImGui::GetWindowDrawList();
+    const auto& p = cyui::palette();
+    const float top = origin.y + label_room;
+    const float bottom = top + lane + gap;
+    const auto x_of = [&](double seconds) { return origin.x + static_cast<float>(seconds / longest) * width; };
+    list->AddText({origin.x, origin.y}, p.textDim, tr("Active recording").c_str());
+    list->AddText({origin.x, bottom + lane + cyui::dp(2)}, p.textDim, tr("Compared recording").c_str());
+    list->AddRectFilled({origin.x, top}, {x_of(reference_length), top + lane}, p.bg0, cyui::dp(2));
+    list->AddRectFilled({origin.x, bottom}, {x_of(compared_length), bottom + lane}, p.bg0, cyui::dp(2));
+    const auto aligned_colour = cyui::categorical(2);
+    std::string tip;
+    const auto mouse = ImGui::GetIO().MousePos;
+    for (const auto& span : report.aligned) {
+        const auto a0 = x_of(static_cast<double>(span.reference.begin) / reference_rate);
+        const auto a1 = x_of(static_cast<double>(span.reference.end) / reference_rate);
+        const auto b0 = x_of(static_cast<double>(span.compared.begin) / compared_rate);
+        const auto b1 = x_of(static_cast<double>(span.compared.end) / compared_rate);
+        list->AddRectFilled({a0, top}, {std::max(a1, a0 + 1), top + lane}, cyui::alpha(aligned_colour, 0.8F));
+        list->AddRectFilled({b0, bottom}, {std::max(b1, b0 + 1), bottom + lane}, cyui::alpha(aligned_colour, 0.8F));
+        list->AddQuadFilled({a0, top + lane}, {a1, top + lane}, {b1, bottom}, {b0, bottom}, cyui::alpha(aligned_colour, 0.18F));
+        if (hovered && mouse.y > top && mouse.y < bottom + lane && ((mouse.x >= a0 && mouse.x <= a1) || (mouse.x >= b0 && mouse.x <= b1))) {
+            tip = tr("Aligned passages") + "\n" + detail::range_text(span.reference, reference_rate) + "  ↔  "
+                + detail::range_text(span.compared, compared_rate) + "\n" + tr("Correlation") + " " + fixed(span.correlation, 3);
+        }
+    }
+    for (const auto& change : report.changes) {
+        const auto colour = change.kind == ComparisonChangeKind::missing ? p.warning
+            : change.kind == ComparisonChangeKind::added ? p.info : p.error;
+        const char* kind = change.kind == ComparisonChangeKind::missing ? "Missing" : change.kind == ComparisonChangeKind::added ? "Added" : "Repeated";
+        const auto mark = [&](const FrameRange& frames, int rate, float y) {
+            const auto x0 = x_of(static_cast<double>(frames.begin) / rate);
+            const auto x1 = std::max(x0 + cyui::dp(2), x_of(static_cast<double>(frames.end) / rate));
+            list->AddRectFilled({x0, y - cyui::dp(3)}, {x1, y + lane + cyui::dp(3)}, colour, cyui::dp(2));
+            if (hovered && mouse.x >= x0 - 2 && mouse.x <= x1 + 2 && mouse.y >= y - 4 && mouse.y <= y + lane + 4) {
+                tip = tr(kind) + "\n" + detail::range_text(frames, rate);
+            }
+        };
+        if (change.reference) mark(*change.reference, reference_rate, top);
+        if (change.compared) mark(*change.compared, compared_rate, bottom);
+    }
+    if (!tip.empty()) ImGui::SetTooltip("%s", tip.c_str());
+    // Legend.
+    const std::pair<ImU32, const char*> legend[]{{aligned_colour, "Aligned passages"}, {p.warning, "Missing"}, {p.info, "Added"},
+        {p.error, "Repeated"}};
+    for (std::size_t i = 0; i < std::size(legend); ++i) {
+        if (i) ImGui::SameLine(0, cyui::dp(14));
+        cyui::colourChip(("##legend" + std::to_string(i)).c_str(), legend[i].first, cyui::dp(10, 10));
+        ImGui::SameLine(0, cyui::dp(4));
+        cyui::textDim("%s", tr(legend[i].second).c_str());
+    }
+}
+
 void comparison_detail(const Detail& d, const RecordedComparison& record) {
     const auto* other = detail::find_source(d.document, record.compared.source_sha256);
     if (cyui::beginProperties("##alignment")) {
@@ -415,6 +482,8 @@ void comparison_detail(const Detail& d, const RecordedComparison& record) {
     const auto compared_rate = record.report.compared_sample_rate;
     if (record.report.aligned.empty()) {
         cyui::callout(cyui::Tone::info, tr("No common passage was found: the comparison is inconclusive.").c_str());
+    } else {
+        comparison_map(record);
     }
     if (!record.report.changes.empty()) {
         cyui::sectionTitle(tr("Changes").c_str());
@@ -745,6 +814,18 @@ void draw_result_detail(const CaseDocument& document, const ResultRef& ref, Deta
         }
         cyui::endProperties();
     }
+    if (context.state && context.data && context.data->document == &document && context.requests) {
+        const auto& excluded = document.report.excluded_results;
+        bool included = std::ranges::find(excluded, ref.id) == excluded.end();
+        const cyui::ScopedDisabled disabled(context.data->busy);
+        if (cyui::toggleSwitch(label("Include in the report").c_str(), &included)) {
+            auto report = document.report;
+            if (included) std::erase(report.excluded_results, ref.id);
+            else report.excluded_results.push_back(ref.id);
+            context.requests->emplace_back(EditCase{document.title, document.information, std::move(report)});
+        }
+        ImGui::SameLine();
+    }
     if (d.interactive() && ref.frames && ref.frames->end > ref.frames->begin) {
         if (cyui::iconTextButton(cyui::icon::audio, label("Show in signal").c_str(), cyui::Variant::outline)) {
             focus_range(*context.state, *context.data, *ref.frames, *context.requests);
@@ -838,6 +919,9 @@ void results_page(WorkbenchState& state, const WorkbenchData& data, std::vector<
             ImGui::TableNextColumn();
             if (ref.tone == cyui::Tone::neutral) cyui::textDim("%s", ref.summary.c_str());
             else cyui::textColoured(cyui::toneColour(ref.tone), "%s", ref.summary.c_str());
+            if (std::ranges::find(document.report.excluded_results, ref.id) != document.report.excluded_results.end()) {
+                cyui::textFaint("%s", tr("Not in the report").c_str());
+            }
             if (data.replay) {
                 ImGui::TableNextColumn();
                 if (const auto* replay = find_replay(data.replay, ref.id)) {
@@ -890,6 +974,25 @@ void integrity_page(WorkbenchState&, const WorkbenchData& data, std::vector<Requ
         if (cyui::iconTextButton(cyui::icon::exportFile, label("Export replay JSON…").c_str())) requests.emplace_back(FileAction::export_json);
     }
     cyui::space(6);
+    if (cyui::beginSection(tr("Report contents").c_str())) {
+        const auto& document = *data.document;
+        auto report = document.report;
+        bool changed = false;
+        {
+            const cyui::ScopedDisabled disabled(data.busy);
+            changed |= cyui::toggleSwitch(label("Include the annotations").c_str(), &report.include_annotations);
+            changed |= cyui::toggleSwitch(label("Include the analysis history").c_str(), &report.include_history);
+        }
+        if (changed) requests.emplace_back(EditCase{document.title, document.information, report});
+        const auto excluded = document.report.excluded_results.size();
+        const auto text = std::to_string(result_count(document) - excluded) + " / " + std::to_string(result_count(document)) + " "
+            + tr("results included. Choose them with Include in the report on the Results page.");
+        ImGui::PushTextWrapPos(0);
+        cyui::textDim("%s", text.c_str());
+        cyui::textFaint("%s", tr("Omitted results stay in the case and in the verification; the report says how many were left out.").c_str());
+        ImGui::PopTextWrapPos();
+        cyui::endSection();
+    }
     if (!data.replay) {
         cyui::callout(cyui::Tone::info, tr("The case has not been verified since it was opened or changed.").c_str());
         return;

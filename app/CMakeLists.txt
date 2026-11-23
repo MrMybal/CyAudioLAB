@@ -7,7 +7,7 @@ if(NOT EXISTS "${CYAUDIOLAB_IMGUI_SDL_DIR}/imgui_impl_sdlrenderer3.cpp")
     message(FATAL_ERROR "Set CYAUDIOLAB_IMGUI_SDL_DIR to the SDL3 backends for the host's Dear ImGui version.")
 endif()
 
-add_library(cy_audio_lab_app_session STATIC src/session.cpp src/model_catalog.cpp)
+add_library(cy_audio_lab_app_session STATIC src/session.cpp src/listening.cpp src/model_catalog.cpp)
 target_link_libraries(cy_audio_lab_app_session PUBLIC CyAudioLab::UI PRIVATE CyTools::Communication)
 target_include_directories(cy_audio_lab_app_session PUBLIC src PRIVATE "${CYAUDIOLAB_JSON_INCLUDE_DIR}")
 

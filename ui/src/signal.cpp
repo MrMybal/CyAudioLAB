@@ -264,6 +264,11 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
         options.unit = unit(display.spectrogram_scale);
         options.legend = show_legend;
         if (!display.waveform.empty()) state.spectrogram.x.range = state.waveform.view;
+        if (state.log_frequency != state.spectrogram.y.logarithmic) {
+            // A logarithmic axis needs a positive lower bound: start at 20 Hz or the first bin.
+            state.spectrogram.y.logarithmic = state.log_frequency;
+            state.spectrogram.y.range = state.log_frequency ? cyui::Range{std::max(20.0, df), rate / 2.0} : cyui::Range{0, rate / 2.0};
+        }
         const auto spectrum_room = state.show_spectrum && !display.spectrum_db.empty() ? cyui::dp(180) : 0.0F;
         const auto height = std::max(cyui::dp(150), ImGui::GetContentRegionAvail().y - spectrum_room - cyui::dp(8));
         const auto right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
@@ -292,9 +297,40 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
                 }
             }
         }
+        // Measurement: a right click sets a reference point, the tooltip then shows the differences from it.
+        if (result.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && std::isfinite(result.intensity)) {
+            state.reference = cyui::Point{result.mouse.x, std::max(0.0, result.mouse.y)};
+            state.reference_level = result.intensity;
+        }
+        if (result.valid && state.reference) {
+            const auto& bounds = result.bounds;
+            const auto fx = state.spectrogram.x.fraction(state.reference->x);
+            const auto fy = state.spectrogram.y.fraction(state.reference->y);
+            auto* list = ImGui::GetWindowDrawList();
+            list->PushClipRect(bounds.min, bounds.max, true);
+            const auto colour = cyui::alpha(cyui::palette().text, 0.85F);
+            if (fx >= 0 && fx <= 1) {
+                const auto x = bounds.min.x + static_cast<float>(fx) * bounds.size().x;
+                list->AddLine({x, bounds.min.y}, {x, bounds.max.y}, colour, cyui::dp(1));
+            }
+            if (fy >= 0 && fy <= 1) {
+                const auto y = bounds.max.y - static_cast<float>(fy) * bounds.size().y;
+                list->AddLine({bounds.min.x, y}, {bounds.max.x, y}, colour, cyui::dp(1));
+            }
+            list->PopClipRect();
+        }
         if (result.hovered && std::isfinite(result.intensity)) {
-            const auto text = format_time(result.mouse.x) + "   " + hz_label(std::max(0.0, result.mouse.y)) + "   "
+            auto text = format_time(result.mouse.x) + "   " + hz_label(std::max(0.0, result.mouse.y)) + "   "
                 + detail::fixed(result.intensity, 1) + " " + unit(display.spectrogram_scale);
+            if (state.reference) {
+                const auto delta_t = result.mouse.x - state.reference->x;
+                const auto dfreq = std::max(0.0, result.mouse.y) - state.reference->y;
+                text += "\nΔt " + detail::fixed(delta_t * 1000, 1) + " ms" + (std::abs(delta_t) > 1e-6 ? "  (" + detail::fixed(1 / std::abs(delta_t), 2) + " Hz)" : "")
+                    + "   Δf " + (dfreq >= 0 ? "+" : "") + detail::fixed(dfreq, 1) + " Hz   ΔL "
+                    + (result.intensity >= state.reference_level ? "+" : "") + detail::fixed(result.intensity - state.reference_level, 1) + " dB";
+            } else {
+                text += "\n" + detail::tr("Right click: set a measurement reference");
+            }
             cyui::tooltip(text.c_str());
         }
     }
