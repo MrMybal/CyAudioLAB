@@ -26,7 +26,7 @@ if(NOT TARGET CyUI::AudioViews)
     cy_audio_lab_add_cyui()
 endif()
 
-add_library(cy_audio_lab_ui STATIC src/signal.cpp src/workbench.cpp src/evidence_panels.cpp src/locale.cpp)
+add_library(cy_audio_lab_ui STATIC src/format.cpp src/signal.cpp src/workbench.cpp src/evidence_panels.cpp src/locale.cpp)
 add_library(CyAudioLab::UI ALIAS cy_audio_lab_ui)
 target_include_directories(cy_audio_lab_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(cy_audio_lab_ui PUBLIC CyAudioLab::Core CyUI::AudioViews)

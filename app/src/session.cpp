@@ -53,6 +53,12 @@ std::size_t add_source(Session& session, const fs::path& path) {
     return session.document.sources.size() - 1;
 }
 
+const AudioTrack* detail_track(const SourceFile& source, int stream) {
+    const auto& tracks = source.media.audio_tracks;
+    const auto found = std::ranges::find(tracks, stream, &AudioTrack::stream_index);
+    return found == tracks.end() ? nullptr : &*found;
+}
+
 const SourceFile& current_source(const Session& session) {
     if (const auto* source = session.source()) return *source;
     throw Error(ErrorCode::invalid_argument, "Open an audio source first");
@@ -87,7 +93,7 @@ std::shared_ptr<const ui::SignalDisplay> make_preview(const AudioBuffer& audio, 
     if (windows > 8'000'000 / (fft.window_size / 2 + 1)) {
         throw Error(ErrorCode::invalid_argument, "Spectrogram is too large. Select a shorter range or increase the FFT hop.");
     }
-    constexpr auto width = 1400;
+    constexpr auto width = 4000;
     auto points = waveform(audio.view(), width);
     auto matrix = spectrogram(audio.view(), fft);
     auto bins = spectrum(audio.view(), fft);
@@ -201,6 +207,7 @@ void open_case(Session& session, const fs::path& manifest) {
     session.manifest = fs::absolute(manifest);
     session.directory = session.manifest.parent_path();
     session.signal.reset();
+    session.overview.reset();
     session.replay.reset();
     session.frames.reset();
     session.active.reset();
@@ -230,11 +237,26 @@ void select_source(Session& session, std::size_t index, std::optional<int> strea
     auto registered = source;
     registered.path = session.directory / source.path;
     if (!verify_source(registered)) throw Error(ErrorCode::integrity, "Audio source failed SHA-256 verification");
-    const auto audio = read_mono(registered.path, wanted, {}, 0, max_frames);
-    session.signal = make_preview(audio.buffer, 0, {1024, 1024});
+    // One pass over the whole track: the navigator envelope of the mono mix, and the first 30 s of channel 1 in detail.
+    ui::OverviewBuilder overview(track->sample_rate);
+    AudioBuffer preview{{}, 0, 1};
+    const auto decoded = decode_blocks(registered.path, [&](const AudioBlock& block) {
+        const auto mix = select_audio(block.audio, {{}, {ChannelMode::average}});
+        overview.add(mix.interleaved);
+        const auto stored = preview.interleaved.size();
+        if (stored < max_frames) {
+            const auto take = std::min<std::uint64_t>(block.audio.frame_count(), max_frames - stored);
+            const auto first = select_audio(block.audio, {FrameRange{0, take}, {}});
+            preview.interleaved.insert(preview.interleaved.end(), first.interleaved.begin(), first.interleaved.end());
+        }
+        return true;
+    }, {wanted, {}});
+    preview.sample_rate = decoded.track.sample_rate;
+    session.signal = make_preview(preview, 0, {1024, 512});
+    session.overview = std::make_shared<ui::SignalOverview>(overview.finish());
     session.active = index;
     session.stream = wanted;
-    session.frames = audio.decode.end == DecodeEnd::end_of_file ? std::optional{audio.decode.frames_decoded} : std::nullopt;
+    session.frames = decoded.end == DecodeEnd::end_of_file ? std::optional{decoded.frames_decoded} : std::nullopt;
     ++session.revision;
 }
 
@@ -309,6 +331,41 @@ void save_annotation(Session& session, Annotation annotation) {
     if (existing == annotations.end()) annotations.push_back(std::move(annotation));
     else *existing = std::move(annotation);
     record(session, hash, "annotation");
+}
+
+void delete_annotation(Session& session, std::string_view id) {
+    auto& annotations = session.document.annotations;
+    const auto existing = std::ranges::find(annotations, id, &Annotation::id);
+    if (existing == annotations.end()) throw Error(ErrorCode::invalid_argument, "Unknown annotation");
+    const auto hash = existing->source_sha256;
+    annotations.erase(existing);
+    record(session, hash, "annotation-delete", {{"id", std::string(id)}});
+}
+
+void load_view(Session& session, const ui::AnalysisRequest& request) {
+    auto source = current_source(session);
+    if (request.stream_index != session.stream) throw Error(ErrorCode::invalid_argument, "The active audio stream changed");
+    const auto total = count_frames(session).value_or(0);
+    auto frames = request.frames.value_or(FrameRange{0, total});
+    if (total) frames.end = std::min(frames.end, total);
+    if (frames.begin >= frames.end) throw Error(ErrorCode::invalid_argument, "The range to display is empty");
+    FourierOptions fft{2048, 512};
+    if (std::has_single_bit(request.fourier.window_size) && request.fourier.window_size >= 256 && request.fourier.window_size <= 8192) {
+        fft.window_size = request.fourier.window_size;
+        fft.hop_size = fft.window_size / 4;
+    }
+    // Keep the spectrogram matrix near 6 million values: a longer range uses a coarser hop.
+    constexpr std::uint64_t budget = 6'000'000;
+    const auto bins = fft.window_size / 2 + 1;
+    // Even with a hop of one window the matrix grows with the range: a longer request is shortened from its start.
+    const auto longest = static_cast<std::uint64_t>(budget / bins) * fft.window_size;
+    frames.end = std::min(frames.end, frames.begin + longest);
+    const auto length = frames.end - frames.begin;
+    const auto needed = (length * bins + budget - 1) / budget;
+    if (needed > fft.hop_size) fft.hop_size = static_cast<std::size_t>(std::min<std::uint64_t>(needed, fft.window_size));
+    source.path = session.directory / source.path;
+    const auto audio = read_mono(source.path, request.stream_index, request.channel, frames.begin, frames.end);
+    session.signal = make_preview(audio.buffer, frames.begin, fft);
 }
 
 void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs& inputs, const ModelStore& models) {
@@ -433,7 +490,7 @@ void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs
         break;
     }
     record(session, hash, "analysis", {{"id", id}, {"tool", std::to_string(static_cast<int>(request.tool))},
-        {"stream", std::to_string(request.stream_index)}});
+        {"tool_name", ui::tool_info(request.tool).label}, {"stream", std::to_string(request.stream_index)}});
 }
 
 Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from) {
@@ -441,8 +498,11 @@ Playback audition(const Session& session, const ui::AnalysisRequest& selection, 
     source.path = session.directory / source.path;
     if (!verify_source(source)) throw Error(ErrorCode::integrity, "Audio source failed SHA-256 verification");
     const auto start = selection.frames ? selection.frames->begin : from.value_or(0);
+    // Without a selection, playback from the cursor is limited to ten minutes to bound memory.
+    const auto* track = detail_track(source, selection.stream_index);
+    const auto ten_minutes = static_cast<std::uint64_t>(track ? std::max(track->sample_rate, 1) : 48000) * 600;
     auto result = read_mono(source.path, selection.stream_index, selection.channel, start,
-        selection.frames ? std::optional{selection.frames->end} : std::nullopt);
+        selection.frames ? selection.frames->end : start + ten_minutes);
     if (selection.band) result.buffer = listen_band(result.buffer.view(), *selection.band);
     return {std::move(result.buffer), start};
 }

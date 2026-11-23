@@ -14,6 +14,7 @@ struct Session {
     std::uint64_t revision{};
     std::optional<std::uint64_t> frames;
     std::shared_ptr<const ui::SignalDisplay> signal;
+    std::shared_ptr<const ui::SignalOverview> overview; // Whole active track, for navigation.
     std::shared_ptr<const CaseReplayReport> replay;
     bool dirty{};
 
@@ -49,6 +50,9 @@ void save_project(Session& session, const std::filesystem::path& manifest);
 void export_html(const Session& session, const std::filesystem::path& path);
 void export_json(const Session& session, const std::filesystem::path& path);
 void save_annotation(Session& session, Annotation annotation);
+void delete_annotation(Session& session, std::string_view id);
+// Replaces the detailed display with a range of the active track without recording anything in the case.
+void load_view(Session& session, const ui::AnalysisRequest& request);
 void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs& inputs, const ModelStore& models);
 Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from = {});
 

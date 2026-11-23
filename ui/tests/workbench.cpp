@@ -101,6 +101,17 @@ void render_panels(const SignalDisplay& display) {
                 draw_results("results", document);
                 draw_replay("audit", replay);
             }
+            for (const auto page : {Page::overview, Page::signal, Page::results, Page::annotations, Page::integrity}) {
+                const Frame frame;
+                a.selected_result = "levels";
+                a.annotation = document.annotations[0];
+                for (int tab = 0; tab < 3; ++tab) {
+                    a.inspector_tab = tab;
+                    require(draw_page("page", page, a, data).empty(), "Page rendering emitted an action");
+                }
+                require(draw_command_bar("commands", a, data).empty(), "Command bar emitted an action");
+            }
+            a.annotation.reset();
             {
                 const Frame frame({600, 700});
                 require(draw_workbench("panel-b", b, data).empty(), "Second panel emitted an action");
@@ -128,12 +139,7 @@ void host_requests() {
     ImVec2 cancel;
     {
         const Frame frame;
-        // Measure the position of the header controls in the host's current theme.
-        cyui::panelHeader("Audio investigation");
-        cyui::primaryButton("Open audio");
-        ImGui::SameLine();
-        cyui::button("Case actions");
-        ImGui::SameLine();
+        // The running task leads the workbench so that it stays reachable: measure its button in the current theme.
         cyui::button("Cancel task");
         const auto min = ImGui::GetItemRectMin();
         const auto max = ImGui::GetItemRectMax();

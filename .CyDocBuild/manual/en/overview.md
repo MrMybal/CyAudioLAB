@@ -4,25 +4,55 @@ title: CyAudioLab manual
 description: Open a recording and choose an investigation workflow.
 section: Getting started
 order: 0
-revision: 1
+revision: 2
 ---
 
 CyAudioLab examines local recordings and keeps the measurements and evidence needed to replay them. The standalone interface presents the same analysis engine available to C++ applications.
 
 ```image
-{"id":"desktop","src":"assets/workbench.png","alt":"CyAudioLab displaying the waveform, spectrogram and spectrum of a generated test recording","controls":"minimal"}
+{"id":"desktop","src":"assets/workbench.png","alt":"CyAudioLab Signal page with the track navigator, waveform, spectrogram, spectrum and the Analyze inspector","controls":"minimal"}
 ```
+
+## The workspace {#workspace}
+
+The window keeps the same layout on every page:
+
+- The **menu bar** gathers the file, case, analysis, view and help commands with their keyboard shortcuts.
+- The **command bar** opens audio or a case, saves the case, plays or stops audio and shows the cursor position, the selection and the task in progress. Hover a button to read its action and shortcut.
+- The **sidebar** switches between the investigation pages: **Overview**, **Signal**, **Results**, **Annotations** and **Integrity**. A badge counts the results and annotations or shows the last verification.
+- The **status bar** summarises the active file, its format, its SHA-256 and whether the case is saved.
+
+Long tasks run in the background. The command bar shows their progress and a cancel button; press **Esc** to cancel. An analysis started while another task runs waits in a queue.
 
 ## Open a recording {#open-recording}
 
-Start the standalone application and select **Open audio**. The application displays the first 30 seconds and lists the audio streams reported by the decoder. Use **Source** to read the container, codec, track metadata and SHA-256. When a case contains several files, use **Case actions → Select source** to switch between them.
+Choose **Open audio file** on the **Overview** page, press **Ctrl+O** or drop a file on the window. CyAudioLab computes the SHA-256 of the file, decodes the whole track to draw its overview and loads the first 30 seconds in detail. It never modifies the original.
+
+The **Overview** page then lists the evidence files of the case with their format, duration and hash, followed by the container, stream and metadata details of the active file. Use **Examine** to switch to another file of the case.
 
 ## Choose a workflow {#workflows}
 
-- [Inspect and listen to the signal](doc:analysis#selection) with a frame or frequency selection.
+- **Quick triage** on the Overview page runs the container inspection, channel statistics, anomaly scan, discontinuity search and provenance check on the whole track.
+- [Inspect and listen to the signal](doc:analysis#selection) with a time, channel or frequency selection.
 - [Compare recordings and check provenance](doc:analysis#forensic-tools).
-- [Save, reopen and replay a case](doc:evidence#replay).
+- [Save, reopen and verify a case](doc:evidence#replay).
 
-## Preferences and diagnostics {#options}
+The **Next steps** card on the Overview page tracks the usual sequence: open, analyse, annotate, save, verify and export.
 
-Use **Options** to change the language, theme or text size. In the same tab select auxiliary files and manage the optional speech model. **Diagnostics** shows recent operations and errors and provides a copyable log.
+## Settings and activity log {#options}
+
+**Settings** changes the language, theme, density and text size, selects the auxiliary files used by some analyses and manages the optional synthetic speech model. It also shows the data folder that holds the models, preferences and log. The **Activity log** lists recent operations and errors and can be copied.
+
+## Keyboard shortcuts {#shortcuts}
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+O / Ctrl+Shift+O | Open an audio file / a case |
+| Ctrl+S / Ctrl+Shift+S | Save the case / save it under a new name |
+| Space | Play or stop |
+| Home | Cursor to the start of the selection |
+| Ctrl+Enter | Run the selected analysis |
+| F5 | Verify the case |
+| Esc | Cancel the running task |
+| Ctrl+1 … Ctrl+5 | Go to a page |
+| F1 | Open this manual |

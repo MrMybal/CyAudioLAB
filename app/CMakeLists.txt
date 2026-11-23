@@ -16,6 +16,7 @@ add_executable(CyAudioLab WIN32 MACOSX_BUNDLE src/main.cpp
     "${CYAUDIOLAB_IMGUI_SDL_DIR}/imgui_impl_sdlrenderer3.cpp")
 target_include_directories(CyAudioLab PRIVATE "${CYAUDIOLAB_IMGUI_SDL_DIR}" "${CYAUDIOLAB_JSON_INCLUDE_DIR}")
 target_link_libraries(CyAudioLab PRIVATE cy_audio_lab_app_session SDL3::SDL3)
+target_compile_definitions(CyAudioLab PRIVATE CYAUDIOLAB_VERSION_TEXT="${PROJECT_VERSION}")
 set_target_properties(CyAudioLab PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 foreach(target IN ITEMS cy_audio_lab_app_session CyAudioLab)
     set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)

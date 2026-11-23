@@ -1,8 +1,8 @@
 # CyAudioLab autonome
 
-Ouvrir `CyAudioLab.exe` sous Windows, puis sélectionner un audio. L’application affiche un aperçu des 30 premières secondes. L’onglet **Investigation** permet de choisir une piste, de sélectionner une plage et de lancer les mesures. Les analyses choisies sont inscrites dans le dossier. Le menu **Dossier** enregistre ou rouvre un manifeste JSON, lance le rejeu et exporte le rapport HTML ou le bilan JSON.
+Ouvrir `CyAudioLab.exe` sous Windows, puis ouvrir un audio depuis la **Vue d’ensemble**, avec **Ctrl+O** ou par glisser-déposer. L’application calcule le SHA-256, décode toute la piste pour tracer son navigateur et charge en détail les 30 premières secondes. La barre latérale donne accès aux pages **Vue d’ensemble**, **Signal**, **Résultats**, **Annotations** et **Intégrité**. La barre de commandes regroupe l’ouverture, l’enregistrement, la lecture, la position du curseur et le traitement en cours ; la barre d’état résume le fichier actif et l’état du dossier.
 
-**Options** permet de changer la langue, le thème et la taille du texte. On y choisit aussi le second enregistrement, la référence ENF ou le manifeste C2PA joint. Une référence ENF JSON contient `cadence_seconds` et le tableau `frequencies_hz`, qui accepte `null` pour les points absents. La comparaison d’enregistrements et l’inspection des discontinuités acceptent une piste entière ou une limite depuis la trame zéro.
+Dans la page **Signal**, le navigateur choisit la partie de la piste affichée en détail. L’inspecteur de droite règle la sélection (temps ou trames, canaux, bande), lance les outils regroupés par usage et crée les annotations. Les analyses lancées pendant un traitement attendent dans une file. La page **Résultats** affiche chaque mesure avec ses graphiques et tableaux, et **Intégrité** rejoue le dossier puis exporte le rapport HTML ou le bilan JSON. **Réglages** change la langue, le thème, la densité et la taille du texte et choisit le second enregistrement, la référence ENF ou le manifeste C2PA joint, que l’onglet **Analyser** permet aussi de choisir. Une référence ENF JSON contient `cadence_seconds` et le tableau `frequencies_hz`, qui accepte `null` pour les points absents. La comparaison d’enregistrements et l’inspection des discontinuités lisent toujours depuis la trame zéro.
 
 Le manifeste référence les fichiers originaux. Conserver leur emplacement pour les rejeux. Un enregistrement dans un autre dossier conserve les extraits et manifestes joints dans `cyaudiolab-assets/` à côté du JSON.
 
@@ -10,7 +10,7 @@ Ouvrir `Documentation/Documentation.html` dans l’installation pour consulter l
 
 ### Modèle de voix de synthèse
 
-Lorsque Core est compilé avec ONNX Runtime, **Options → Modèles** affiche la disponibilité du modèle AASIST. Le client natif de CyToolsCore consulte CyModelHub en arrière-plan avec la révision et le SHA‑256 attendus. CyModelHub est un service séparé. L’utilisateur peut importer un fichier vérifié, importer le modèle indiqué par le catalogue partagé ou télécharger le modèle dans le cache local. Le cache, les préférences et le journal se trouvent dans le dossier de données de l’application. `--data-dir CHEMIN` permet de choisir ce dossier.
+Lorsque Core est compilé avec ONNX Runtime, **Réglages** affiche la disponibilité du modèle AASIST. Le client natif de CyToolsCore consulte CyModelHub en arrière-plan avec la révision et le SHA‑256 attendus. CyModelHub est un service séparé. L’utilisateur peut importer un fichier vérifié, importer le modèle indiqué par le catalogue partagé ou télécharger le modèle dans le cache local. Le cache, les préférences et le journal se trouvent dans le dossier de données de l’application. `--data-dir CHEMIN` permet de choisir ce dossier.
 
 ### Compiler
 

@@ -274,7 +274,9 @@ Spectrogram spectrogram(AudioView audio, const FourierOptions& options, const Se
         fft.transform(samples, start);
         result.window_start_frames.push_back(samples.frames.begin + start);
         for (std::size_t bin = 0; bin < bin_count; ++bin) {
-            result.bins[i * bin_count + bin] = static_cast<float>(fft.bin(bin, audio.sample_rate));
+            const auto value = static_cast<float>(fft.bin(bin, audio.sample_rate));
+            if (!std::isfinite(value)) throw Error(ErrorCode::format, "The audio contains values too large for a spectrogram");
+            result.bins[i * bin_count + bin] = value;
         }
     }
     progress.finish(frames);

@@ -908,7 +908,7 @@ CaseExcerpt export_case_excerpt(const CaseDocument& document, const fs::path& di
     if (error) throw Error(ErrorCode::io, "Cannot determine case excerpt size: " + error.message());
     CaseExcerpt excerpt{std::move(id), slice, relative_path.lexically_normal(), sha256(stage.path()), size, selected.audio.sample_rate,
         ExcerptDerivation{current_excerpt_version(), selected.source_channels}};
-    stage.publish(target);
+    stage.publish_new(target);
     return excerpt;
 }
 
@@ -1423,6 +1423,10 @@ CaseReplayReport replay_validated_case(const CaseDocument& document, const fs::p
             result.status = CaseReplayStatus::error;
             if (error.code() == ErrorCode::unsupported) result.status = CaseReplayStatus::unavailable;
             if (error.code() == ErrorCode::integrity) result.status = CaseReplayStatus::blocked;
+        } catch (const std::exception& error) {
+            result.differences.clear();
+            result.detail = error.what();
+            result.status = CaseReplayStatus::error;
         }
         analysis_progress.update(report.analyses.size(), id);
     };

@@ -8,7 +8,7 @@
 
 - Les formats pris en charge dépendent des démultiplexeurs et décodeurs activés dans FFmpeg.
 - C2PA et la détection de voix de synthèse demandent leurs options de compilation respectives. Le modèle AASIST évalue une sélection de parole et renvoie un score ou un résultat non concluant.
-- L’application ouvre un aperçu des 30 premières secondes. Pour analyser une autre partie, choisissez sa plage en trames décodées.
+- L’application charge en détail les 30 premières secondes et trace un navigateur de toute la piste. Une vue détaillée couvre au plus environ 12 millions de trames (environ 4 minutes à 48 kHz) ; choisissez une autre plage dans le navigateur pour examiner la suite.
 - Les manifestes référencent les fichiers audio originaux. Conservez leur emplacement enregistré et joignez les pièces du dossier au manifeste pour partager les fichiers dérivés.
 
 [Tickets](https://github.com/MrMybal/CyAudioLAB/issues) · [Guide de compilation](app/README.md)

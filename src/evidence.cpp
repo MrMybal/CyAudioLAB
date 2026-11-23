@@ -77,6 +77,16 @@ T bounded_natural(const Json& number, T maximum = std::numeric_limits<T>::max())
     return static_cast<T>(value);
 }
 
+// Rejects fractional and out-of-range numbers, whose conversion to int would be undefined.
+int bounded_int(const Json& number) {
+    if (number.is_number_integer()) {
+        const auto value = number.is_number_unsigned() ? static_cast<std::int64_t>(std::min<std::uint64_t>(number.get<std::uint64_t>(),
+            static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))) : number.get<std::int64_t>();
+        if (value >= std::numeric_limits<int>::min() && value <= std::numeric_limits<int>::max()) return static_cast<int>(value);
+    }
+    throw Error(ErrorCode::format, "Expected an integer within range in case document");
+}
+
 constexpr std::string_view hex_digits = "0123456789abcdef";
 
 std::string encode_hex(std::span<const std::uint8_t> bytes) {
@@ -116,6 +126,16 @@ std::string decode_evidence_text(const Json& value) {
     return decode_hex(value.at("bytes_hex").get_ref<const std::string&>());
 }
 
+// FFmpeg copies some container tags (WAV INFO, Vorbis comments) as raw bytes that need not be UTF-8.
+bool tags_are_utf8(const Tags& tags) {
+    try {
+        static_cast<void>(Json(tags).dump());
+        return true;
+    } catch (const Json::type_error&) {
+        return false;
+    }
+}
+
 Json encode_media_tags(const Tags& tags, bool preserve_bytes) {
     Json object(tags);
     if (!preserve_bytes) return object;
@@ -148,7 +168,7 @@ Json encode_channel(ChannelSelection channel) {
 }
 
 ChannelSelection decode_channel(const Json& channel) {
-    return {channel.at("mode").get<ChannelMode>(), channel.at("index").get<int>(), channel.at("other").get<int>()};
+    return {channel.at("mode").get<ChannelMode>(), bounded_int(channel.at("index")), bounded_int(channel.at("other"))};
 }
 
 Json encode_band(const std::optional<FrequencyBand>& band) {
@@ -191,8 +211,8 @@ Json encode_track(const AudioTrack& track, bool preserve_tag_bytes = false) {
 }
 
 AudioTrack decode_track(const Json& track) {
-    return {track.at("stream_index").get<int>(), track.at("codec").get<std::string>(),
-        track.at("sample_rate").get<int>(), track.at("channels").get<int>(),
+    return {bounded_int(track.at("stream_index")), track.at("codec").get<std::string>(),
+        bounded_int(track.at("sample_rate")), bounded_int(track.at("channels")),
         track.at("channel_layout").get<std::string>(), optional_field<int>(track, "bits_per_sample"),
         optional_field<std::int64_t>(track, "bit_rate"), optional_field<double>(track, "start_seconds"),
         optional_field<double>(track, "duration_seconds"), decode_media_tags(track.at("tags"))};
@@ -596,7 +616,8 @@ Discontinuity decode_discontinuity_event(const Json& value) {
 Json encode_discontinuity_report(const DiscontinuityReport& report) {
     Json events = Json::array();
     for (const auto& event : report.events) events.push_back(encode_discontinuity_event(event));
-    return {{"source", {{"track", encode_track(report.source.track)}, {"frames_decoded", report.source.frames_decoded},
+    // Preserving bytes changes nothing for UTF-8 tags and keeps other tags serializable.
+    return {{"source", {{"track", encode_track(report.source.track, true)}, {"frames_decoded", report.source.frames_decoded},
                  {"end", report.source.end == DecodeEnd::frame_limit ? "frame_limit" : "end_of_file"}}},
         {"decoded_blocks", report.decoded_blocks}, {"timestamped_blocks", report.timestamped_blocks},
         {"timestamp_comparisons", report.timestamp_comparisons}, {"events", std::move(events)}};
@@ -1887,9 +1908,14 @@ std::string serialize_case(const CaseDocument& document) {
     const bool has_c2pa = !document.c2pa_verifications.empty();
     const bool reproducible = has_channel_stats || has_filtered_excerpts || has_dtmf || has_enf || has_lsb || has_encoding ||
         has_comparisons || has_discontinuities || has_speech || has_c2pa || !document.excerpts.empty() || !document.analyses.empty();
+    // Tags that are not UTF-8 need the byte-preserving form introduced by schema 7.
+    const bool raw_tags = std::ranges::any_of(document.sources, [](const SourceFile& source) {
+        return !tags_are_utf8(source.media.tags) || std::ranges::any_of(source.media.audio_tracks,
+            [](const AudioTrack& track) { return !tags_are_utf8(track.tags); });
+    });
     const int version = has_channel_stats ? 15 : has_filtered_excerpts ? 14 : has_spectral_peaks ? 13 : has_waveform ? 12 : has_spectrogram ? 11 :
         has_dtmf ? 10 : has_enf ? 9 : has_lsb ? 8 :
-        has_encoding ? 7 : has_comparisons ? 6 : has_discontinuities ? 5 : has_speech ? 4 : has_c2pa ? 3 : reproducible ? 2 : 1;
+        has_encoding || raw_tags ? 7 : has_comparisons ? 6 : has_discontinuities ? 5 : has_speech ? 4 : has_c2pa ? 3 : reproducible ? 2 : 1;
     Json root{{"schema_version", version}, {"title", document.title}, {"sources", Json::array()},
         {"annotations", Json::array()}, {"history", Json::array()}};
     for (const auto& source : document.sources) root["sources"].push_back(encode_source(source, reproducible, version >= 7));
@@ -1898,7 +1924,7 @@ std::string serialize_case(const CaseDocument& document) {
         root["history"].push_back({{"timestamp_utc", entry.timestamp_utc}, {"source_sha256", entry.source_sha256},
             {"operation", entry.operation}, {"parameters", entry.parameters}});
     }
-    if (reproducible) {
+    if (version >= 2) { // Schema 2 and later always carry these arrays, even when byte-preserving tags alone raised the version.
         root["excerpts"] = Json::array();
         root["analyses"] = Json::array();
         for (const auto& excerpt : document.excerpts) root["excerpts"].push_back(encode_excerpt(excerpt));
@@ -2028,6 +2054,8 @@ CaseDocument parse_case(std::string_view text) {
         return result;
     } catch (const Json::exception& failure) {
         throw Error(ErrorCode::format, "Invalid case JSON: " + std::string(failure.what()));
+    } catch (const std::system_error& failure) {
+        throw Error(ErrorCode::format, "Invalid path in case JSON: " + std::string(failure.what()));
     }
 }
 
@@ -2151,7 +2179,8 @@ CaseReplayReport parse_case_replay(std::string_view text) {
         return result;
     } catch (const Json::exception& error) {
         throw Error(ErrorCode::format, "Invalid case replay JSON: " + std::string(error.what()));
-    } catch (const std::filesystem::filesystem_error& error) {
+    } catch (const std::system_error& error) {
+        // Includes filesystem_error, and MSVC's error for a path that is not valid UTF-8.
         throw Error(ErrorCode::format, "Invalid path in case replay JSON: " + std::string(error.what()));
     }
 }

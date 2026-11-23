@@ -4,32 +4,48 @@ title: Analyze a recording
 description: Select audio, inspect its spectrum and choose an investigation tool.
 section: Investigation
 order: 10
-revision: 1
+revision: 2
 ---
 
-## Select frames, channels and frequencies {#selection}
+## Navigate the recording {#navigation}
 
-Drag on the waveform to select a range and click to position the playhead. The waveform and spectrogram share their time view. Frame indices begin at zero and the end of a range is exclusive. Under **Analysis**, select a track and a single channel, mono mix or channel difference. When using spectral tools, choose the FFT window size, hop and window function. Increase the hop or narrow the frame range to reduce the size of a spectrogram.
+The **Signal** page shows the whole track in the navigator at the top. The framed area is the part loaded in detail below it. Click the navigator to centre the detailed view there, or drag to choose the range to load. Annotations and findings appear as coloured marks.
 
-Choose **Play selection** to listen. Enable a frequency band to audition the band. Use **Filtered excerpt** or **Channel excerpt** when you want a derived WAV in the case.
+The detailed views share one time axis: the marker lane, the waveform with its time ruler, the spectrogram and the average spectrum. Use the wheel to zoom, Shift+wheel to scroll and the middle button to pan. When you zoom far into a long range, choose **Load the visible range in full detail** in the toolbar. The toolbar also hides or shows the marks, the spectrogram and the spectrum, and its **Floor** setting hides the background noise of the spectrogram. Loading a view records nothing in the case.
 
-## Measure the signal {#measurements}
+## Select time, channels and frequencies {#selection}
 
-Run **Signal preview** to store waveform, spectrum and spectrogram results. Use **Spectral peaks**, **Welch power spectral density** or **Channel statistics** for frequency and level measurements. **Signal anomalies** locates passages worth listening to, including silence, clipping and changes in level or spectrum.
+Drag on the waveform to select a passage. A click places the cursor and clears the selection; a double click also clears it. The **Selection** tab of the inspector shows the range as times or frames: frames start at zero and the end of a range is exclusive. Choose **Whole track** to analyse everything.
+
+Under **Channels**, choose a single channel, the mono mix or the difference of two channels. Under **Frequency band**, enable a band or pick a preset such as telephone speech or mains hum.
+
+Press **Space** or choose **Play selection** to listen. With a band enabled, playback is filtered to that band. Without a selection, playback starts at the cursor.
+
+## Run an analysis {#measurements}
+
+Open the **Analyze** tab. Tools are grouped by purpose and can be searched by name or description. The card of the selected tool explains what it measures, which part of the track it reads, the channels and band it uses and the files it needs. Spectral tools show the FFT size, the overlap and the window, together with the resulting frequency and time resolution.
+
+Choose **Run analysis** or press **Ctrl+Enter**. A message explains what to correct when a setting is invalid. Each result is recorded in the case with its analyzer version, range and settings.
+
+Run **Signal preview** to record the waveform, spectrum and spectrogram of a range. Use **Spectral peaks**, **Welch power spectral density** or **Channel statistics** for frequency and level measurements. **Signal anomalies** locates passages worth listening to, including silence, clipping and changes in level or spectrum.
 
 ## Investigate structure and provenance {#forensic-tools}
 
 | Tool | Evidence to examine |
 | --- | --- |
-| Discontinuities | Compare decoded positions and media timestamps with signal changes. |
-| Recording comparison | Select the second audio file and review aligned, missing, added and repeated passages. |
-| Container and encoding | Inspect WAV and BWF metadata or compare MP3 encoding traces. A cutoff is a clue to investigate. |
-| Least significant bits | Inspect integer PCM WAV for unusual activity in the low bits. |
-| DTMF tones and ENF | Locate tone symbols or compare the electrical network frequency trace to a reference at a known cadence. |
-| C2PA provenance | Review manifest validation and signer trust. Select a sidecar in Options when supplied. |
+| Discontinuities | Compare decoded positions and media timestamps with signal changes. The tool always reads from the start of the track. |
+| Recording comparison | Choose the second recording and review aligned, missing, added and repeated passages. |
+| Container and encoding | Inspect WAV and BWF metadata or MP3 encoding traces. With a second recording, compare two MP3 encodings. A cutoff is a clue to investigate. |
+| Least significant bits | Inspect integer PCM for unusual activity in the low bits. |
+| DTMF tones and ENF | Locate tone symbols or compare the electrical network frequency trace with a reference at a known cadence. |
+| C2PA provenance | Review manifest validation and signer trust, optionally with a sidecar manifest. |
 
-In **Options**, choose the auxiliary input needed for a comparison. An ENF reference JSON contains `cadence_seconds` and a `frequencies_hz` array. Use `null` for an absent reference sample.
+Tools that need another file show a **Choose…** button in their card; you can also set these files in **Settings**. An ENF reference JSON contains `cadence_seconds` and a `frequencies_hz` array. Use `null` for an absent reference sample.
+
+## Read the results {#results}
+
+The **Results** page lists every recorded result with its range and a short summary. Filter the list by text or kind. Select a result to read its details: charts for spectra, spectrograms, waveforms and ENF traces, and tables for findings, discontinuities, comparison changes, DTMF symbols and speech segments. **Show in signal** and the arrow buttons of a table select the passage and display it on the Signal page.
 
 ## Evaluate synthetic speech {#speech}
 
-With ONNX Runtime enabled, open **Options → Models**. Install the pinned AASIST weights by downloading or importing them. Select a range containing speech and run **Synthetic speech**. Review the model revision, score, thresholds and any inconclusive result alongside the audio and the other evidence.
+With ONNX Runtime enabled, open **Settings** and install the pinned AASIST weights by downloading or importing them. Select a range containing speech and run **Synthetic speech**. Review the model revision, score, thresholds and any inconclusive result alongside the audio and the other evidence: the score is an indication, not a proof.

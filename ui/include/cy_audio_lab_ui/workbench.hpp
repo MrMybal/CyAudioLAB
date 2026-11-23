@@ -4,6 +4,7 @@
 #include <cyui/modules/AudioViews.h>
 
 #include <array>
+#include <filesystem>
 #include <span>
 #include <variant>
 
@@ -18,6 +19,35 @@ inline constexpr std::array default_tools{Tool::signal_preview, Tool::spectral_p
     Tool::anomalies, Tool::discontinuities, Tool::comparison, Tool::container_encoding, Tool::lsb, Tool::enf,
     Tool::dtmf, Tool::c2pa, Tool::synthetic_speech, Tool::filtered_excerpt, Tool::channel_excerpt};
 
+// Which part of the active track a tool reads.
+enum class ToolScope {
+    selection,  // The selected frame range, or the whole track.
+    from_start, // Frame zero up to the end of the selection, or the whole track.
+    whole_file  // The complete file, whatever the selection.
+};
+
+// Additional files that some tools read. The host owns the paths and the file dialogs.
+enum class ToolInput { comparison, enf_reference, c2pa_sidecar };
+
+struct ToolInfo {
+    Tool tool{};
+    const char* label{};       // English, translated when drawn.
+    const char* category{};    // English, translated when drawn.
+    const char* summary{};     // English, translated when drawn.
+    const char* icon{};        // cyui::icon glyph.
+    ToolScope scope{ToolScope::selection};
+    bool uses_channel{true};
+    bool uses_fft{};
+    bool uses_band{};          // Accepts an optional frequency band.
+    bool requires_band{};
+    std::optional<ToolInput> input;
+    bool input_required{};
+};
+
+[[nodiscard]] const ToolInfo& tool_info(Tool tool) noexcept;
+// Every tool, grouped by category in display order.
+[[nodiscard]] std::span<const ToolInfo> tool_catalog() noexcept;
+
 struct AnalysisRequest {
     Tool tool{Tool::signal_preview};
     int stream_index{};
@@ -27,13 +57,22 @@ struct AnalysisRequest {
     std::optional<FrequencyBand> band;
 };
 
-enum class FileAction { open_audio, open_case, save_case, replay_case, export_html, export_json, cancel_task };
+enum class FileAction {
+    open_audio, open_case, save_case, replay_case, export_html, export_json, cancel_task,
+    save_case_as, stop_playback
+};
 struct SelectSource { std::string sha256; };
 struct SelectStream { int stream_index{}; };
 struct Seek { int stream_index{}; std::uint64_t frame{}; };
 struct Audition { AnalysisRequest selection; }; // Set band for filtered playback.
 struct SaveAnnotation { Annotation value; }; // An empty id requests a new host-assigned id.
-using Request = std::variant<FileAction, SelectSource, SelectStream, Seek, Audition, AnalysisRequest, SaveAnnotation>;
+struct DeleteAnnotation { std::string id; };
+// Loads a detailed, unrecorded display of a range. Reply with a new SignalDisplay.
+struct ViewRequest { AnalysisRequest selection; };
+// Show the host's file dialog for an input, or clear it.
+struct ChooseInput { ToolInput input{}; bool clear{}; };
+using Request = std::variant<FileAction, SelectSource, SelectStream, Seek, Audition, AnalysisRequest, SaveAnnotation,
+    DeleteAnnotation, ViewRequest, ChooseInput>;
 
 struct Progress {
     OperationStage stage{};
@@ -67,21 +106,69 @@ struct SignalDisplay {
     std::span<const WaveformPoint> waveform = {}, const Spectrum* spectrum = nullptr,
     const Spectrogram* spectrogram = nullptr);
 
+// Min/max envelope of a complete track, used as a navigator. Peaks are uniform blocks of frames_per_point.
+struct SignalOverview {
+    int sample_rate{};
+    std::uint64_t frames{};
+    std::uint64_t frames_per_point{1};
+    std::vector<cyui::Peak> peaks;
+};
+
+// Incremental builder for SignalOverview, bounded in memory whatever the track length.
+class OverviewBuilder {
+public:
+    explicit OverviewBuilder(int sample_rate, std::size_t budget = 8192);
+    void add(std::span<const float> mono);
+    [[nodiscard]] SignalOverview finish();
+
+private:
+    void flush();
+    SignalOverview result_;
+    std::size_t budget_;
+    std::uint64_t pending_{};
+    cyui::Peak current_{};
+};
+
+// Marks drawn over the time views: annotations and recorded findings.
+enum class MarkerKind { annotation, finding, discontinuity, dtmf, comparison, speech };
+struct Marker {
+    MarkerKind kind{};
+    FrameRange frames; // begin == end is a point.
+    std::string label;
+    std::string result_id; // Annotation or recorded result identifier.
+};
+
 struct SignalState {
     cyui::WaveformState waveform;
     cyui::PlotState spectrum;
     cyui::PlotState spectrogram;
     bool initialized{};
+    FrameRange coverage;   // Display shown by the view ranges above; a new coverage resets them.
+    int sample_rate{};
+    float legend_width{-1}; // Measured width right of the spectrogram data, to align the views above it.
+    bool show_spectrogram{true};
+    bool show_spectrum{true};
+    bool show_markers{true};
+    float spectrogram_floor_db{-100};
 };
 
 struct SignalInteraction {
     std::optional<std::uint64_t> seek;
     std::optional<FrameRange> selection;
+    bool selection_cleared{};
+    std::optional<std::size_t> marker; // Index of a clicked marker.
 };
 
 // Draws into the current ImGui window. The optional playhead uses decoded frames.
 [[nodiscard]] SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDisplay& display,
-    std::optional<std::uint64_t> playhead = {});
+    std::optional<std::uint64_t> playhead = {}, std::span<const Marker> markers = {});
+
+struct ToolInputs {
+    std::filesystem::path comparison;
+    std::filesystem::path enf_reference;
+    std::filesystem::path c2pa_sidecar;
+    bool model_ready{};
+};
 
 struct WorkbenchData {
     std::uint64_t source_revision{}; // Change when replacing the source or switching the active audio stream.
@@ -97,7 +184,17 @@ struct WorkbenchData {
     std::string_view error;
     std::span<const Tool> tools{default_tools};
     bool playback_available{};
+    // Optional additions used by the full workbench.
+    const SignalOverview* overview{};
+    const ToolInputs* inputs{};
+    bool playing{};
+    bool dirty{};
+    std::size_t queued{}; // Requests waiting behind the current task.
+    std::string_view case_path; // Saved manifest, empty for an unsaved case.
 };
+
+enum class Page { overview, signal, results, annotations, integrity };
+enum class TimeUnit { seconds, frames };
 
 struct WorkbenchState {
     std::optional<std::uint64_t> source_revision;
@@ -110,17 +207,53 @@ struct WorkbenchState {
     bool use_band{};
     FrequencyBand band;
     std::optional<Annotation> annotation;
+    // Navigation and presentation.
+    Page page{Page::overview};
+    TimeUnit time_unit{TimeUnit::seconds};
+    int inspector_tab{1};
+    std::string tool_filter;
+    std::string result_filter;
+    std::string annotation_filter;
+    int result_kind{}; // 0: all kinds.
+    std::string selected_result;
+    std::string selected_annotation;
+    cyui::PlotState result_plot;
+    cyui::PlotState result_spectrogram;
+    cyui::WaveformState result_waveform;
+    std::string result_view; // Result shown in the plot states above.
+    bool confirm_delete{};
 };
 
 // Register once during host startup, before drawing contexts concurrently.
 void register_translations();
 
-// Draws into the caller's window or docking region. Invoke returned requests from the host.
+// The complete investigation workspace (page switcher, pages and task banner) for the caller's window.
 [[nodiscard]] std::vector<Request> draw_workbench(const char* id, WorkbenchState& state, const WorkbenchData& data);
+
+// One page of the workspace, for hosts with their own navigation. state.page is not used.
+[[nodiscard]] std::vector<Request> draw_page(const char* id, Page page, WorkbenchState& state, const WorkbenchData& data);
+
+// Commands and transport for a host's top bar: files, playback, timecode and the running task.
+[[nodiscard]] std::vector<Request> draw_command_bar(const char* id, WorkbenchState& state, const WorkbenchData& data);
+
+// Requests that hosts can bind to keyboard shortcuts. Empty when not applicable.
+[[nodiscard]] std::optional<Request> playback_request(const WorkbenchState& state, const WorkbenchData& data);
+[[nodiscard]] std::optional<Request> analysis_request(const WorkbenchState& state, const WorkbenchData& data);
+
+// Navigation labels for hosts that build their own menus. English, translated when drawn.
+[[nodiscard]] const char* page_label(Page page) noexcept;
+[[nodiscard]] const char* page_icon(Page page) noexcept;
+// Number of recorded results in a case.
+[[nodiscard]] std::size_t result_count(const CaseDocument& document) noexcept;
 
 // Standalone read-only evidence panels for hosts with their own navigation.
 void draw_source(const char* id, const SourceFile& source);
 void draw_results(const char* id, const CaseDocument& document);
 void draw_replay(const char* id, const CaseReplayReport& replay);
+
+// Formatting shared by the panels and hosts.
+[[nodiscard]] std::string format_time(double seconds, bool hours = false);
+[[nodiscard]] std::string format_frames_as_time(std::uint64_t frame, int sample_rate);
+[[nodiscard]] std::string format_bytes(std::uint64_t bytes);
 
 } // namespace cy::audio::ui

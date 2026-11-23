@@ -4,21 +4,23 @@ title: Enregistrer et rejouer un dossier
 description: Conserver les annotations, les empreintes d’origine et le bilan de rejeu.
 section: Investigation
 order: 20
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Consigner les observations {#annotations}
 
-Dans **Annotations**, créez une annotation sur une position ou une plage en trames. Renseignez le libellé et la note. Indiquez le canal ou la combinaison de canaux et, au besoin, une bande de fréquences. Les analyses enregistrées conservent les versions des analyseurs, la sélection, les réglages et les valeurs mesurées.
+Dans la page **Signal**, sélectionnez un passage ou placez le curseur, ouvrez l’onglet **Annoter** et choisissez **Nouvelle annotation**. Donnez-lui un libellé et une note. Sélectionnez le canal ou la combinaison de canaux concernés et, si utile, une bande de fréquences. Les annotations apparaissent sous forme de repères au-dessus de la forme d’onde et dans le navigateur.
 
-## Enregistrer le manifeste et ses pièces {#save}
+La page **Annotations** liste les annotations de tous les fichiers du dossier. Sélectionnez-en une pour la modifier ou la supprimer ; double-cliquez pour afficher le passage. Les enregistrements d’analyse conservent les versions des analyseurs, les trames sélectionnées, les réglages et les valeurs mesurées.
 
-Choisissez **Dossier → Enregistrer le dossier** pour écrire un manifeste JSON. Conservez les fichiers originaux à leurs emplacements enregistrés. Le dossier s’appuie sur les chemins et les SHA-256 pour retrouver et contrôler ses sources. Gardez le répertoire `cyaudiolab-assets/` à côté du manifeste pour conserver les extraits dérivés et les manifestes C2PA joints qui y ont été copiés.
+## Enregistrer le manifeste et ses fichiers {#save}
 
-## Rejouer et exporter {#replay}
+Choisissez **Enregistrer le dossier** (**Ctrl+S**) pour écrire un manifeste JSON. Conservez les fichiers originaux à leurs emplacements enregistrés. Le dossier s’appuie sur les chemins et les SHA-256 pour retrouver et contrôler ses sources. Gardez le répertoire `cyaudiolab-assets/` à côté du manifeste pour conserver les extraits dérivés et les manifestes C2PA joints qui y ont été copiés. La barre de commandes et la barre d’état signalent les modifications non enregistrées.
 
-Rouvrez le JSON enregistré et choisissez **Rejouer le dossier**. Le rejeu contrôle les sources et fichiers dérivés puis relance les mesures enregistrées. L’onglet **Rejeu** affiche les SHA-256 attendus et observés, le statut de chaque analyse et ses écarts.
+## Vérifier et exporter {#replay}
 
-Chaque écart donne la valeur enregistrée, la valeur recalculée et la tolérance effective. Le bilan distingue une différence de mesure d’une analyse bloquée ou indisponible. En cas d’annulation, le rejeu actif s’arrête à son prochain point de contrôle.
+Ouvrez la page **Intégrité** et choisissez **Vérifier le dossier**, ou appuyez sur **F5**. La vérification contrôle les sources et fichiers dérivés puis relance les mesures enregistrées. La page indique combien de fichiers ont été vérifiés et combien d’analyses ont été reproduites, les SHA-256 attendus et observés et le statut de chaque analyse. La page **Résultats** affiche aussi le statut de chaque résultat.
+
+Un écart indique la valeur enregistrée, la valeur recalculée et la tolérance appliquée. Le rapport distingue une mesure divergente d’une analyse bloquée ou indisponible. En cas d’annulation, la vérification s’arrête à son prochain point de contrôle.
 
 Choisissez **Exporter le rapport HTML** pour obtenir un dossier lisible et **Exporter le rejeu en JSON** pour conserver un bilan exploitable par un programme. Gardez le manifeste JSON pour rouvrir le dossier.

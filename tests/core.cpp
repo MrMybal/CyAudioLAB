@@ -240,6 +240,29 @@ void check_models(const std::filesystem::path& dir) {
 
 } // namespace
 
+// FFmpeg passes WAV INFO and Vorbis comment bytes through unchanged: a Latin-1 tag must not prevent saving a case.
+void check_raw_tags() {
+    CaseDocument document;
+    SourceFile source;
+    source.path = "interview.wav";
+    source.sha256 = std::string(64, 'a');
+    source.byte_size = 44;
+    source.media.container = "wav";
+    source.media.tags = {{"artist", "Caf\xE9"}};
+    source.media.audio_tracks.push_back({.stream_index = 0, .codec = "pcm_s16le", .sample_rate = 8000, .channels = 1,
+        .tags = {{"comment", "\xFFprise"}}});
+    document.sources.push_back(source);
+    document.annotations.push_back({.id = "mark", .source_sha256 = source.sha256, .frames = {0, 1}, .label = "Mark"});
+    const auto json = serialize_case(document);
+    check(json.find("\"schema_version\": 7") != std::string::npos && json.find("bytes_hex") != std::string::npos,
+        "Serialize non-UTF-8 media tags with the byte-preserving schema");
+    const auto restored = parse_case(json);
+    check(restored.sources.size() == 1 && restored.sources.front().media.tags.at("artist") == "Caf\xE9"
+        && restored.sources.front().media.audio_tracks.front().tags.at("comment") == "\xFFprise",
+        "Restore non-UTF-8 media tag bytes exactly");
+    check(serialize_case(restored) == json, "Round-trip non-UTF-8 media tags");
+}
+
 int main(int argc, char** argv) {
     try {
         if (argc == 5 && std::string_view(argv[1]) == "--decode") {
@@ -252,6 +275,7 @@ int main(int argc, char** argv) {
             std::filesystem::create_directories(dir);
             check(!input_formats().empty() && !ffmpeg_version().empty(), "report linked FFmpeg capabilities");
             check_dsp();
+            check_raw_tags();
             check_evidence(dir);
             check_models(dir);
         } else {

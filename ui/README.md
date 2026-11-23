@@ -46,16 +46,21 @@ void draw_audio_panel(const audio_ui::WorkbenchData& data) {
 }
 ```
 
+`draw_workbench` dessine l’espace complet dans la région de l’hôte : traitement en cours, barre de commandes, sélecteur de pages et page active. Une application dotée de sa propre navigation appelle `draw_page` avec une `Page` (`overview`, `signal`, `results`, `annotations`, `integrity`) et place `draw_command_bar` dans sa barre supérieure. `playback_request` et `analysis_request` construisent les demandes à associer aux raccourcis clavier de l’hôte. `tool_catalog` décrit chaque outil : libellé, catégorie, portée, fichiers requis.
+
 `WorkbenchData` emprunte des instantanés stables pendant l’appel de rendu. L’hôte remplace les instantanés sur le fil d’interface, incrémente `source_revision` lors d’un changement de source ou de piste et fournit la longueur décodée exacte si elle est connue. Les panneaux indépendants `draw_signal`, `draw_source`, `draw_results` et `draw_replay` peuvent aussi s’intégrer à une navigation existante.
 
 | Demande | Traitement par l’hôte |
 |---|---|
-| `FileAction` | Afficher les sélecteurs de fichiers existants, lire ou écrire le dossier, lancer le rejeu, exporter le rapport HTML ou le bilan JSON, ou appeler `request_stop()` sur le traitement actif. |
+| `FileAction` | Afficher les sélecteurs de fichiers existants, lire ou écrire le dossier, lancer le rejeu, exporter le rapport HTML ou le bilan JSON, appeler `request_stop()` sur le traitement actif, choisir un nouveau nom de dossier (`save_case_as`) ou arrêter la lecture (`stop_playback`). |
 | `SelectSource`, `SelectStream` | Charger la source ou la piste désignée, puis mettre à jour l’instantané et sa révision. |
 | `Seek`, `Audition` | Positionner le lecteur ou jouer la sélection. Une bande dans `Audition` permet de préparer l’écoute avec `listen_band()`. |
 | `AnalysisRequest` | Capturer la source active et lancer l’outil demandé sur un fil de travail. La plage facultative décrit une sélection en trames décodées, avec fin exclue. Une plage absente sélectionne la piste entière. L’hôte fournit les entrées propres aux outils, telles qu’un second audio, une référence ENF, un manifeste joint ou le cache du modèle. La liste `WorkbenchData::tools` permet d’afficher les outils disponibles dans l’application. |
 | `SaveAnnotation` | Attribuer un identifiant à une nouvelle annotation ou remplacer celle ayant déjà cet identifiant. Publier le dossier mis à jour dans le prochain instantané. |
+| `DeleteAnnotation` | Retirer l’annotation désignée du dossier et publier le dossier mis à jour. |
+| `ViewRequest` | Préparer, sans rien inscrire dans le dossier, un nouveau `SignalDisplay` couvrant la plage demandée. |
+| `ChooseInput` | Afficher le sélecteur du fichier complémentaire demandé ou l’effacer, puis le fournir dans `WorkbenchData::inputs`. |
 
-Pour l’aperçu, calculer la forme d’onde, le spectre et le spectrogramme avec Core, puis appeler `prepare_signal_display()` hors du rendu. Les graphiques utilisent les mesures d’une plage et d’une sélection de canaux. Un nouvel aperçu peut couvrir une plage plus fine après un zoom ou une sélection. La forme d’onde et le spectrogramme partagent la navigation temporelle et le curseur de lecture. Le spectre logarithmique commence au premier bin positif. La taille des données de spectrogramme dépend de la plage et du pas FFT choisis par l’hôte.
+Le navigateur de la page Signal utilise `WorkbenchData::overview`, une enveloppe de toute la piste que `OverviewBuilder` construit pendant un décodage sans dépasser son budget de points. Pour l’aperçu, calculer la forme d’onde, le spectre et le spectrogramme avec Core, puis appeler `prepare_signal_display()` hors du rendu. Les graphiques utilisent les mesures d’une plage et d’une sélection de canaux. Un nouvel aperçu peut couvrir une plage plus fine après un zoom ou une sélection. La forme d’onde et le spectrogramme partagent la navigation temporelle et le curseur de lecture. Le spectre logarithmique commence au premier bin positif. La taille des données de spectrogramme dépend de la plage et du pas FFT choisis par l’hôte.
 
 Pour les travaux longs, utiliser `with_operation_control()` sur le fil de travail. `Progress::snapshot()` copie l’événement et son identifiant afin que l’hôte puisse transmettre le dernier état au fil d’interface. Le statut et les diagnostics du rejeu proviennent de `CaseReplayReport`, avec les empreintes attendues et observées, les valeurs comparées et la tolérance.

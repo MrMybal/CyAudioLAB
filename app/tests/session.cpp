@@ -38,7 +38,20 @@ void roundtrip(const fs::path& work) {
     auto session = empty_session(work);
     open_audio(session, input);
     require(session.signal && session.frames == 16000 && session.source(), "Opening audio did not prepare a signal");
+    require(session.overview && session.overview->frames == 16000 && !session.overview->peaks.empty()
+        && session.overview->peaks.size() * session.overview->frames_per_point >= 16000, "Overview does not cover the track");
     const auto initial_sha = session.source()->sha256;
+    {
+        // A detailed view is displayed without being recorded in the case.
+        auto view = session;
+        load_view(view, {ui::Tool::signal_preview, view.stream, FrameRange{2000, 9000}, {}, {1024, 256}, {}});
+        require(view.signal && view.signal->coverage.begin == 2000 && view.signal->coverage.end == 9000
+            && view.document.analyses.empty() && view.document.history.empty(), "Detailed view was recorded or misplaced");
+        bool rejected = false;
+        try { load_view(view, {ui::Tool::signal_preview, view.stream, FrameRange{5000, 5000}, {}, {}, {}}); }
+        catch (const Error& error) { rejected = error.code() == ErrorCode::invalid_argument; }
+        require(rejected, "An empty view was accepted");
+    }
     auto selection = ui::AnalysisRequest{ui::Tool::signal_preview, session.stream,
         FrameRange{400, 8000}, {}, {256, 128}, {}};
     const ModelStore store(work / "models");
@@ -52,6 +65,11 @@ void roundtrip(const fs::path& work) {
     const auto playing = audition(session, selection);
     require(playing.begin == 400 && playing.audio.view().frame_count() == 7600, "Playback range is wrong");
     save_annotation(session, {{}, initial_sha, session.stream, {500, 550}, selection.band, {}, "mark", "notes", {}});
+    save_annotation(session, {{}, initial_sha, session.stream, {700, 700}, {}, {}, "point", {}, {}});
+    require(session.document.annotations.size() == 2, "Annotations were not added");
+    delete_annotation(session, session.document.annotations.back().id);
+    require(session.document.annotations.size() == 1 && session.document.annotations.front().label == "mark"
+        && session.document.history.back().operation == "annotation-delete", "Annotation deletion was not recorded");
     const auto manifest = work / "cases" / "study.json";
     save_project(session, manifest);
     auto restored = empty_session(work);

@@ -9,9 +9,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
+#include <deque>
 #include <fstream>
 #include <mutex>
 #include <thread>
+
+#ifndef CYAUDIOLAB_VERSION_TEXT
+#define CYAUDIOLAB_VERSION_TEXT "0.1.0"
+#endif
 
 namespace {
 
@@ -31,13 +37,15 @@ fs::path make_path(std::string_view text) {
 
 std::string tr(const char* message) { return cyui::tr((std::string("CyAudioLab.App.") + message).c_str(), message); }
 std::string label(const char* message) { return cyui::trLabel((std::string("CyAudioLab.App.") + message).c_str(), message); }
+// Strings shared with the panels use the module's catalog.
+std::string tr_ui(const char* message) { return cyui::tr((std::string("CyAudioLab.") + message).c_str(), message); }
 
 void translations() {
     ui::register_translations();
     const std::pair<const char*, const char*> french[]{
-        {"Workbench", "Investigation"}, {"Options", "Options"}, {"Diagnostics", "Diagnostics"},
+        {"Options", "Options"}, {"Diagnostics", "Diagnostics"},
         {"Language", "Langue"}, {"Theme", "Thème"}, {"Text size", "Taille du texte"}, {"Licenses", "Licences"},
-        {"Analysis inputs", "Entrées des analyses"}, {"Second recording", "Second enregistrement"},
+        {"Analysis inputs", "Fichiers complémentaires des analyses"}, {"Second recording", "Second enregistrement"},
         {"ENF reference", "Référence ENF"}, {"C2PA sidecar", "Manifeste C2PA joint"}, {"Clear", "Effacer"},
         {"Models", "Modèles"}, {"Local model verified", "Modèle local vérifié"},
         {"Local model absent", "Modèle local absent"}, {"Shared model verified", "Modèle partagé vérifié"},
@@ -45,10 +53,8 @@ void translations() {
         {"CyModelHub unavailable", "CyModelHub inaccessible"}, {"Checking model catalog", "Consultation du catalogue"},
         {"Refresh models", "Actualiser les modèles"}, {"Download model", "Télécharger le modèle"},
         {"Import model file", "Importer un fichier modèle"}, {"Use shared model", "Utiliser le modèle partagé"},
-        {"Install the model in Options.", "Installez le modèle dans Options."},
-        {"Stop listening", "Arrêter l’écoute"}, {"Copy log", "Copier le journal"}, {"No events yet.", "Aucun événement."},
-        {"Open audio file", "Ouvrir un fichier audio"}, {"Open case", "Ouvrir un dossier"},
-        {"Save case", "Enregistrer le dossier"}, {"Export HTML", "Exporter le HTML"}, {"Export JSON", "Exporter le JSON"},
+        {"Install the model in Settings.", "Installez le modèle dans les réglages."},
+        {"Copy log", "Copier le journal"}, {"No events yet.", "Aucun événement."},
         {"Open audio files", "Fichiers audio"}, {"JSON files", "Fichiers JSON"}, {"HTML files", "Fichiers HTML"},
         {"All files", "Tous les fichiers"}, {"Case changed", "Dossier modifié"},
         {"Save or discard changes to the current case before continuing.", "Enregistrez ou abandonnez les changements du dossier en cours."},
@@ -57,9 +63,46 @@ void translations() {
         {"An audio output is unavailable.", "Aucune sortie audio disponible."},
         {"ONNX Runtime is unavailable in this build.", "ONNX Runtime est indisponible dans cette compilation."},
         {"Engine and application", "Moteur et application"}, {"Model", "Modèle"},
+        {"File", "Fichier"}, {"Case", "Dossier"}, {"View", "Affichage"}, {"Help", "Aide"},
+        {"Open audio…", "Ouvrir un fichier audio…"}, {"Open case…", "Ouvrir un dossier…"},
+        {"Save case", "Enregistrer le dossier"}, {"Save case as…", "Enregistrer le dossier sous…"}, {"Quit", "Quitter"},
+        {"Verify the case (replay)", "Vérifier le dossier (rejeu)"}, {"Export HTML report…", "Exporter le rapport HTML…"},
+        {"Export replay JSON…", "Exporter le rejeu en JSON…"}, {"Analysis", "Analyse"},
+        {"Settings", "Réglages"}, {"Activity log", "Journal d’activité"},
+        {"User manual", "Manuel d’utilisation"}, {"Keyboard shortcuts", "Raccourcis clavier"}, {"About CyAudioLab", "À propos de CyAudioLab"},
+        {"INVESTIGATION", "INVESTIGATION"}, {"APPLICATION", "APPLICATION"},
+        {"Appearance", "Apparence"}, {"Density", "Densité"}, {"Compact", "Compacte"}, {"Comfortable", "Confortable"},
+        {"Amber night", "Nuit ambrée"}, {"Mid grey", "Gris moyen"}, {"Light grey", "Gris clair"}, {"Violet", "Violet"}, {"Navy", "Marine"},
+        {"Synthetic speech model", "Modèle de détection de voix de synthèse"},
+        {"Files used by some analyses. You can also choose them from the Analyze tab of the Signal page.",
+            "Fichiers utilisés par certaines analyses. Vous pouvez aussi les choisir dans l’onglet Analyser de la page Signal."},
+        {"Choose…", "Choisir…"}, {"Not set", "Non défini"},
+        {"Data folder", "Dossier de données"}, {"Open folder", "Ouvrir le dossier"},
+        {"Models, preferences and logs are stored here.", "Les modèles, les préférences et le journal sont stockés ici."},
+        {"About", "À propos"}, {"Version", "Version"},
+        {"Local audio investigation: signal examination, forensic analyses, reproducible case files and reports.",
+            "Investigation audio locale : examen du signal, analyses forensiques, dossiers reproductibles et rapports."},
+        {"Open the user manual", "Ouvrir le manuel d’utilisation"},
+        {"The offline manual was not found next to the application.", "Le manuel hors ligne est introuvable à côté de l’application."},
+        {"Clear log", "Vider le journal"}, {"Queued", "Ajouté à la file d’attente"},
+        {"queued analyses were cancelled.", "analyses en attente ont été annulées."},
+        {"Unsaved case", "Dossier non enregistré"}, {"Modified", "Modifié"}, {"Saved", "Enregistré"},
+        {"Ready", "Prêt"}, {"No source", "Aucune source"}, {"Cursor", "Curseur"},
+        {"Shortcut", "Raccourci"}, {"Action", "Action"}, {"Close", "Fermer"},
+        {"Open an audio file", "Ouvrir un fichier audio"}, {"Open a case", "Ouvrir un dossier"},
+        {"Save the case", "Enregistrer le dossier"}, {"Save the case under a new name", "Enregistrer le dossier sous un autre nom"},
+        {"Play or stop", "Lire ou arrêter"}, {"Cursor to the start of the selection", "Curseur au début de la sélection"},
+        {"Run the selected analysis", "Lancer l’analyse choisie"}, {"Verify the case", "Vérifier le dossier"},
+        {"Cancel the running task", "Annuler le traitement en cours"}, {"Go to a page", "Aller à une page"},
+        {"Open the manual", "Ouvrir le manuel"}, {"Filter a list", "Filtrer une liste"},
+        {"Mouse", "Souris"}, {"Wheel: zoom the time view · Shift+wheel: scroll · Middle drag: pan · Drag: select · Double-click: clear the selection",
+            "Molette : zoom temporel · Maj+molette : défilement · Glisser avec le bouton du milieu : déplacement · Glisser : sélection · Double-clic : effacer la sélection"},
+        {"Model files", "Fichiers modèle"}, {"Analysis requires the AASIST model.", "L’analyse demande le modèle AASIST."},
+        {"Unsaved changes", "Modifications non enregistrées"}, {"Error", "Erreur"},
     };
     cyui::TranslationCatalog catalog;
     for (const auto& [english, translation] : french) catalog.emplace(std::string("CyAudioLab.App.") + english, translation);
+    catalog.emplace("Close", "Fermer"); // Translated by cyui::modalButtons with the English key.
     cyui::registerTranslations("fr", catalog);
 }
 
@@ -67,9 +110,11 @@ struct Preferences {
     std::string language{"en"};
     std::string theme{"amber-night"};
     float font_scale{1};
+    bool comfortable{};
 };
 
 constexpr std::array themes{"amber-night", "mid-grey", "light-grey", "violet", "navy"};
+constexpr std::array theme_names{"Amber night", "Mid grey", "Light grey", "Violet", "Navy"};
 
 Preferences read_preferences(const fs::path& file) {
     std::ifstream input(file);
@@ -83,6 +128,7 @@ Preferences read_preferences(const fs::path& file) {
         const auto theme = json.value("theme", result.theme);
         if (std::ranges::find(themes, theme) != themes.end()) result.theme = theme;
         result.font_scale = std::clamp(json.value("fontScale", 1.F), .8F, 1.6F);
+        result.comfortable = json.value("comfortable", false);
         return result;
     } catch (const nlohmann::json::exception&) {
         return {};
@@ -91,8 +137,8 @@ Preferences read_preferences(const fs::path& file) {
 
 void write_preferences(const fs::path& file, const Preferences& preferences) {
     std::ofstream output(file);
-    output << nlohmann::json{{"version", 1}, {"language", preferences.language},
-        {"theme", preferences.theme}, {"fontScale", preferences.font_scale}}.dump(2);
+    output << nlohmann::json{{"version", 1}, {"language", preferences.language}, {"theme", preferences.theme},
+        {"fontScale", preferences.font_scale}, {"comfortable", preferences.comfortable}}.dump(2);
     output.close();
     if (!output) throw audio::Error(audio::ErrorCode::io, "Cannot save preferences");
 }
@@ -100,11 +146,29 @@ void write_preferences(const fs::path& file, const Preferences& preferences) {
 void apply(const Preferences& preferences, float dpi) {
     cyui::Config style;
     style.themeKey = preferences.theme.c_str();
-    style.density = cyui::Density::compact;
+    style.density = preferences.comfortable ? cyui::Density::comfortable : cyui::Density::compact;
     style.dpiScale = dpi;
     cyui::apply(style);
     cyui::setLocale(preferences.language.c_str());
     ImGui::GetStyle().FontScaleMain = preferences.font_scale;
+}
+
+std::string clock_text() {
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm date{};
+#ifdef _WIN32
+    localtime_s(&date, &now);
+#else
+    localtime_r(&now, &date);
+#endif
+    char text[16];
+    std::strftime(text, sizeof(text), "%H:%M:%S", &date);
+    return text;
+}
+
+void open_location(const fs::path& path) {
+    auto url = "file:///" + path_text(fs::absolute(path).generic_u8string());
+    SDL_OpenURL(url.c_str());
 }
 
 struct WorkResult {
@@ -113,6 +177,7 @@ struct WorkResult {
     std::optional<app::Catalog> catalog;
     std::string error;
     bool cancelled{};
+    bool quiet{};
 };
 
 class Jobs {
@@ -239,6 +304,8 @@ private:
     std::size_t fed_{};
 };
 
+enum class AppPage { settings, log };
+
 class Application {
 public:
     Application(SDL_Window* window, fs::path data, Preferences preferences, bool audio_output)
@@ -275,9 +342,14 @@ public:
         handle(ui::Audition{selection});
     }
     bool observed_playback() const { return playhead_.value_or(0) > 0; }
+    void show_page(ui::Page page) {
+        workbench_.page = page;
+        app_page_.reset();
+    }
 
     void exit() {
         if (jobs_.busy()) {
+            queue_.clear();
             jobs_.cancel();
             closing_after_job_ = true;
         } else if (session_->dirty) confirmation_ = Confirmation::exit_app;
@@ -288,10 +360,11 @@ public:
         if (auto result = jobs_.poll()) {
             if (!result->error.empty()) {
                 continuation_.reset();
+                drop_queue();
                 fail(std::move(result->error));
-            }
-            else if (result->cancelled) {
+            } else if (result->cancelled) {
                 continuation_.reset();
+                drop_queue();
                 append_log(tr("Cancelled"));
                 cyui::notify(tr("Cancelled").c_str());
             } else {
@@ -307,12 +380,18 @@ public:
                     try { player_.play(std::move(*result->playback)); }
                     catch (const std::exception& error) { player_.stop(); fail(error.what()); }
                 }
-                append_log(tr("Completed"));
-                if (result->session) cyui::notify(tr("Completed").c_str(), cyui::Tone::success);
+                if (!result->quiet) {
+                    append_log(tr("Completed") + (last_task_.empty() ? "" : ": " + last_task_));
+                    if (result->session && queue_.empty()) cyui::notify(tr("Completed").c_str(), cyui::Tone::success);
+                }
                 if (continuation_) {
                     const auto action = *continuation_;
                     continuation_.reset();
                     continue_to(action);
+                } else if (!queue_.empty()) {
+                    const auto next = queue_.front();
+                    queue_.pop_front();
+                    handle(next);
                 }
             }
             if (closing_after_job_) {
@@ -332,43 +411,67 @@ public:
             player_.stop();
             fail(error.what());
         }
+        update_title();
     }
 
+    // The whole window: menus, command bar, status bar, navigation and the current page.
     void draw(float dpi) {
-        if (ImGui::BeginTabBar("##desktop")) {
-            if (ImGui::BeginTabItem(label("Workbench").c_str())) {
-                if (player_.playing() && cyui::button(label("Stop listening").c_str())) player_.stop();
-                const auto progress = jobs_.progress();
-                const auto available_tools = tools();
-                const auto* source = session_->source();
-                const auto* document = source || !session_->manifest.empty() ? &session_->document : nullptr;
-                const auto data = ui::WorkbenchData{session_->revision, source, session_->stream, session_->frames,
-                    playhead_, session_->signal.get(), document, session_->replay.get(), jobs_.busy(),
-                    progress ? &*progress : nullptr, error_, available_tools, audio_output_};
-                for (auto&& request : ui::draw_workbench("workbench", workbench_, data)) {
-                    std::visit([&](auto&& action) { handle(std::move(action)); }, request);
-                }
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem(label("Options").c_str())) {
-                options(dpi);
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem(label("Diagnostics").c_str())) {
-                if (cyui::button(label("Copy log").c_str())) ImGui::SetClipboardText(log_.c_str());
-                if (log_.empty()) cyui::textDim("%s", tr("No events yet.").c_str());
-                else ImGui::InputTextMultiline("##diagnostics", log_.data(), log_.size() + 1,
-                    cyui::dp(-1, 380), ImGuiInputTextFlags_ReadOnly);
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
+        const auto progress = jobs_.progress();
+        const auto available_tools = tools();
+        const auto* source = session_->source();
+        const bool has_case = source || !session_->manifest.empty() || !session_->document.sources.empty();
+        const auto inputs = ui::ToolInputs{inputs_.comparison, inputs_.enf_reference, inputs_.c2pa_sidecar, catalog_.local};
+        const auto case_path = session_->manifest.empty() ? std::string() : path_text(session_->manifest);
+        ui::WorkbenchData data;
+        data.source_revision = session_->revision;
+        data.source = source;
+        data.stream_index = session_->stream;
+        data.frame_count = session_->frames;
+        data.playhead = playhead_;
+        data.signal = session_->signal.get();
+        data.document = has_case ? &session_->document : nullptr;
+        data.replay = session_->replay.get();
+        data.busy = jobs_.busy();
+        data.progress = progress ? &*progress : nullptr;
+        data.error = error_;
+        data.tools = available_tools;
+        data.playback_available = audio_output_;
+        data.overview = session_->overview.get();
+        data.inputs = &inputs;
+        data.playing = player_.playing();
+        data.dirty = session_->dirty;
+        data.queued = queue_.size();
+        data.case_path = case_path;
+
+        const auto page_before = workbench_.page;
+        shortcuts(data);
+        menu_bar(data);
+        if (cyui::beginTopBar("##commands")) dispatch(ui::draw_command_bar("commands", workbench_, data));
+        cyui::endTopBar();
+        status_bar(data);
+        sidebar(data);
+
+        const auto* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(viewport->WorkPos);
+        ImGui::SetNextWindowSize(viewport->WorkSize);
+        constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+            | ImGuiWindowFlags_NoBringToFrontOnFocus;
+        const cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, cyui::dp(14, 10));
+        if (ImGui::Begin("##page", nullptr, flags)) {
+            if (!app_page_) dispatch(ui::draw_page("workspace", workbench_.page, workbench_, data));
+            else if (*app_page_ == AppPage::settings) settings(dpi);
+            else activity_log();
         }
+        ImGui::End();
+        if (workbench_.page != page_before) app_page_.reset();
         draw_confirmation();
+        draw_help();
     }
 
     void fail(std::string error) {
         error_ = std::move(error);
-        append_log(error_);
+        append_log(tr("Error") + ": " + error_);
+        cyui::notify(error_.c_str(), cyui::Tone::error, 6);
     }
 
 private:
@@ -380,19 +483,25 @@ private:
     std::shared_ptr<const app::Session> session_;
     bool audio_output_;
     ui::WorkbenchState workbench_;
+    std::optional<AppPage> app_page_;
     app::AnalysisInputs inputs_;
     app::Catalog catalog_;
     std::optional<std::uint64_t> playhead_;
     Player player_;
     std::string error_;
     std::string log_;
+    std::string last_task_;
+    std::string title_;
     std::shared_ptr<DialogMailbox> mailbox_{std::make_shared<DialogMailbox>()};
     std::optional<Confirmation> confirmation_;
     std::optional<Confirmation> continuation_;
     fs::path next_case_;
     std::optional<ui::AnalysisRequest> pending_analysis_;
+    std::deque<ui::AnalysisRequest> queue_;
     bool close_{};
     bool closing_after_job_{};
+    bool show_shortcuts_{};
+    bool show_about_{};
     Jobs jobs_;
 
     std::vector<ui::Tool> tools() const {
@@ -405,21 +514,44 @@ private:
         return result;
     }
 
-    void append_log(const std::string& line) {
-        log_ += line + '\n';
-        if (log_.size() > 128 * 1024) log_.erase(0, log_.find('\n', log_.size() / 2) + 1);
-        std::ofstream output(data_ / "logs" / "desktop.log", std::ios::app);
-        output << line << '\n';
+    void dispatch(std::vector<ui::Request> requests) {
+        for (auto&& request : requests) std::visit([&](auto&& action) { handle(std::move(action)); }, request);
     }
 
-    void run(auto action) {
+    void drop_queue() {
+        if (queue_.empty()) return;
+        append_log(std::to_string(queue_.size()) + " " + tr("queued analyses were cancelled."));
+        queue_.clear();
+    }
+
+    void append_log(const std::string& line) {
+        const auto entry = clock_text() + "  " + line;
+        log_ += entry + '\n';
+        if (log_.size() > 128 * 1024) log_.erase(0, log_.find('\n', log_.size() / 2) + 1);
+        std::ofstream output(data_ / "logs" / "desktop.log", std::ios::app);
+        output << entry << '\n';
+    }
+
+    void update_title() {
+        std::string title = "CyAudioLab";
+        if (const auto* source = session_->source()) title += " — " + path_text(source->path.filename());
+        if (session_->dirty) title += " *";
+        if (title != title_) {
+            title_ = title;
+            SDL_SetWindowTitle(window_, title_.c_str());
+        }
+    }
+
+    void run(auto action, std::string task = {}, bool quiet = false) {
         if (jobs_.busy()) return;
         error_.clear();
-        jobs_.start([original = session_, action = std::move(action)]() mutable {
+        last_task_ = std::move(task);
+        jobs_.start([original = session_, action = std::move(action), quiet]() mutable {
             auto copy = std::make_shared<app::Session>(*original);
             action(*copy);
             WorkResult result;
             result.session = std::move(copy);
+            result.quiet = quiet;
             return result;
         });
     }
@@ -428,6 +560,7 @@ private:
         jobs_.start([models = models_] {
             WorkResult result;
             result.catalog = app::inspect_models(models);
+            result.quiet = true;
             return result;
         });
     }
@@ -435,6 +568,7 @@ private:
     void import_model(fs::path file = {}) {
         if (jobs_.busy()) return;
         error_.clear();
+        last_task_ = tr("Synthetic speech model");
         jobs_.start([models = models_, file = std::move(file)] {
             const auto& descriptor = audio::speech_detector_model();
             if (file.empty()) static_cast<void>(models.download(descriptor));
@@ -446,13 +580,13 @@ private:
     }
 
     void choose(Dialog kind) {
-        if (jobs_.busy()) return;
+        if (jobs_.busy() && kind != Dialog::comparison && kind != Dialog::enf && kind != Dialog::c2pa) return;
         {
             std::lock_guard lock(mailbox_->mutex);
             if (mailbox_->pending) return;
             mailbox_->pending = true;
         }
-        static constexpr SDL_DialogFileFilter audio_filters[]{{"Audio", "wav;flac;mp3;m4a;ogg;opus;aac;mp4;mov;mkv;wma;aiff;caf"}, {"*", "*"}};
+        static constexpr SDL_DialogFileFilter audio_filters[]{{"Audio", "wav;flac;mp3;m4a;ogg;opus;aac;mp4;mov;mkv;wma;aiff;aif;caf;amr;3gp;webm"}, {"*", "*"}};
         static constexpr SDL_DialogFileFilter json[]{{"JSON", "json"}};
         static constexpr SDL_DialogFileFilter html[]{{"HTML", "html"}};
         static constexpr SDL_DialogFileFilter c2pa[]{{"C2PA", "c2pa"}};
@@ -482,12 +616,13 @@ private:
             if (dialog.kind == Dialog::html) dialog.file += ".html";
             if (dialog.kind == Dialog::save_case || dialog.kind == Dialog::json) dialog.file += ".json";
         }
+        const auto name = path_text(dialog.file.filename());
         switch (dialog.kind) {
-        case Dialog::audio: run([file = dialog.file](auto& session) { app::open_audio(session, file); }); break;
-        case Dialog::open_case: run([file = dialog.file](auto& session) { app::open_case(session, file); }); break;
-        case Dialog::save_case: run([file = dialog.file](auto& session) { app::save_project(session, file); }); break;
-        case Dialog::html: run([file = dialog.file](auto& session) { app::export_html(session, file); }); break;
-        case Dialog::json: run([file = dialog.file](auto& session) { app::export_json(session, file); }); break;
+        case Dialog::audio: run([file = dialog.file](auto& session) { app::open_audio(session, file); }, name); break;
+        case Dialog::open_case: run([file = dialog.file](auto& session) { app::open_case(session, file); }, name); break;
+        case Dialog::save_case: run([file = dialog.file](auto& session) { app::save_project(session, file); }, name); break;
+        case Dialog::html: run([file = dialog.file](auto& session) { app::export_html(session, file); }, name); break;
+        case Dialog::json: run([file = dialog.file](auto& session) { app::export_json(session, file); }, name); break;
         case Dialog::comparison: inputs_.comparison = dialog.file; break;
         case Dialog::enf: inputs_.enf_reference = dialog.file; break;
         case Dialog::c2pa: inputs_.c2pa_sidecar = dialog.file; break;
@@ -502,7 +637,7 @@ private:
 
     void save() {
         if (session_->manifest.empty()) choose(Dialog::save_case);
-        else run([](auto& session) { app::save_project(session, session.manifest); });
+        else run([](auto& session) { app::save_project(session, session.manifest); }, path_text(session_->manifest.filename()));
     }
 
     void handle(ui::FileAction action) {
@@ -514,14 +649,19 @@ private:
             else choose(Dialog::open_case);
             break;
         case ui::FileAction::save_case: save(); break;
+        case ui::FileAction::save_case_as: choose(Dialog::save_case); break;
         case ui::FileAction::replay_case:
             run([models = models_](auto& session) {
                 session.replay = std::make_shared<audio::CaseReplayReport>(audio::replay_case(session.document, session.directory, &models));
-            });
+            }, tr_ui("Verify the case"));
             break;
         case ui::FileAction::export_html: choose(Dialog::html); break;
         case ui::FileAction::export_json: choose(Dialog::json); break;
-        case ui::FileAction::cancel_task: jobs_.cancel(); break;
+        case ui::FileAction::cancel_task:
+            queue_.clear();
+            jobs_.cancel();
+            break;
+        case ui::FileAction::stop_playback: player_.stop(); break;
         }
     }
 
@@ -529,7 +669,8 @@ private:
         const auto& sources = session_->document.sources;
         const auto found = std::ranges::find(sources, request.sha256, &audio::SourceFile::sha256);
         if (found != sources.end()) {
-            run([index = static_cast<std::size_t>(found - sources.begin())](auto& session) { app::select_source(session, index); });
+            run([index = static_cast<std::size_t>(found - sources.begin())](auto& session) { app::select_source(session, index); },
+                path_text(found->path.filename()));
         }
     }
 
@@ -547,19 +688,45 @@ private:
         if (!audio_output_ || jobs_.busy()) return;
         player_.stop();
         error_.clear();
+        last_task_.clear();
         jobs_.start([session = session_, selection = std::move(request.selection), start = playhead_] {
             WorkResult result;
             result.playback = app::audition(*session, selection, start);
+            result.quiet = true;
             return result;
         });
     }
 
     void handle(ui::SaveAnnotation request) {
-        run([annotation = std::move(request.value)](auto& session) mutable { app::save_annotation(session, std::move(annotation)); });
+        run([annotation = std::move(request.value)](auto& session) mutable { app::save_annotation(session, std::move(annotation)); },
+            tr_ui("Save annotation"));
+    }
+
+    void handle(const ui::DeleteAnnotation& request) {
+        run([id = request.id](auto& session) { app::delete_annotation(session, id); }, tr_ui("Delete annotation"));
+    }
+
+    void handle(const ui::ViewRequest& request) {
+        if (jobs_.busy()) return;
+        run([selection = request.selection](auto& session) { app::load_view(session, selection); }, {}, true);
+    }
+
+    void handle(ui::ChooseInput request) {
+        auto& file = request.input == ui::ToolInput::comparison ? inputs_.comparison
+            : request.input == ui::ToolInput::enf_reference ? inputs_.enf_reference : inputs_.c2pa_sidecar;
+        if (request.clear) file.clear();
+        else choose(request.input == ui::ToolInput::comparison ? Dialog::comparison
+            : request.input == ui::ToolInput::enf_reference ? Dialog::enf : Dialog::c2pa);
     }
 
     void handle(ui::AnalysisRequest request) {
-        if (jobs_.busy()) return;
+        if (jobs_.busy()) {
+            if (queue_.size() < 32) {
+                queue_.push_back(request);
+                cyui::notify((tr("Queued") + ": " + tr_ui(ui::tool_info(request.tool).label)).c_str(), cyui::Tone::info, 2.5F);
+            }
+            return;
+        }
         if (request.tool == ui::Tool::comparison && inputs_.comparison.empty()) {
             pending_analysis_ = request;
             choose(Dialog::comparison);
@@ -567,9 +734,10 @@ private:
             pending_analysis_ = request;
             choose(Dialog::enf);
         } else if (request.tool == ui::Tool::synthetic_speech && !catalog_.local) {
-            fail(tr("Install the model in Options."));
+            fail(tr("Install the model in Settings."));
         } else {
-            run([request, inputs = inputs_, models = models_](auto& session) { app::analyze(session, request, inputs, models); });
+            run([request, inputs = inputs_, models = models_](auto& session) { app::analyze(session, request, inputs, models); },
+                tr_ui(ui::tool_info(request.tool).label));
         }
     }
 
@@ -583,12 +751,242 @@ private:
         else choose(Dialog::open_case);
     }
 
+    // ------------------------------------------------------------ Shell
+
+    void shortcuts(const ui::WorkbenchData& data) {
+        auto& io = ImGui::GetIO();
+        if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
+        const auto chord = [](ImGuiKeyChord keys) { return ImGui::IsKeyChordPressed(keys); };
+        if (chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_O)) handle(ui::FileAction::open_case);
+        else if (chord(ImGuiMod_Ctrl | ImGuiKey_O)) handle(ui::FileAction::open_audio);
+        if (chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S)) handle(ui::FileAction::save_case_as);
+        else if (chord(ImGuiMod_Ctrl | ImGuiKey_S) && data.document) handle(ui::FileAction::save_case);
+        if (chord(ImGuiKey_F5) && data.document) handle(ui::FileAction::replay_case);
+        if (chord(ImGuiKey_F1)) open_manual();
+        if (chord(ImGuiKey_Escape) && data.busy) handle(ui::FileAction::cancel_task);
+        if (chord(ImGuiMod_Ctrl | ImGuiKey_Enter) || chord(ImGuiMod_Ctrl | ImGuiKey_KeypadEnter)) {
+            if (auto request = ui::analysis_request(workbench_, data)) dispatch({std::move(*request)});
+        }
+        for (int i = 0; i < 5; ++i) {
+            if (chord(ImGuiMod_Ctrl | (ImGuiKey_1 + i))) show_page(static_cast<ui::Page>(i));
+        }
+        if (!io.NavVisible && !io.KeyCtrl) {
+            if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
+                if (auto request = ui::playback_request(workbench_, data)) dispatch({std::move(*request)});
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_Home, false) && data.source) {
+                handle(ui::Seek{session_->stream, workbench_.use_range ? workbench_.frames.begin : 0});
+            }
+        }
+    }
+
+    void menu_bar(const ui::WorkbenchData& data) {
+        if (!ImGui::BeginMainMenuBar()) return;
+        const bool busy = data.busy;
+        if (ImGui::BeginMenu(label("File").c_str())) {
+            if (ImGui::MenuItem(label("Open audio…").c_str(), "Ctrl+O", false, !busy)) handle(ui::FileAction::open_audio);
+            if (ImGui::MenuItem(label("Open case…").c_str(), "Ctrl+Shift+O", false, !busy)) handle(ui::FileAction::open_case);
+            ImGui::Separator();
+            if (ImGui::MenuItem(label("Save case").c_str(), "Ctrl+S", false, data.document && !busy)) handle(ui::FileAction::save_case);
+            if (ImGui::MenuItem(label("Save case as…").c_str(), "Ctrl+Shift+S", false, data.document && !busy)) handle(ui::FileAction::save_case_as);
+            ImGui::Separator();
+            if (ImGui::MenuItem(label("Quit").c_str(), "Alt+F4")) exit();
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu(label("Case").c_str())) {
+            if (ImGui::MenuItem(label("Verify the case (replay)").c_str(), "F5", false, data.document && !busy)) {
+                handle(ui::FileAction::replay_case);
+                show_page(ui::Page::integrity);
+            }
+            if (ImGui::MenuItem(label("Export HTML report…").c_str(), nullptr, false, data.document && !busy)) handle(ui::FileAction::export_html);
+            if (ImGui::MenuItem(label("Export replay JSON…").c_str(), nullptr, false, data.replay && !busy)) handle(ui::FileAction::export_json);
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu(label("Analysis").c_str(), data.source != nullptr)) {
+            const char* category = nullptr;
+            for (const auto& info : ui::tool_catalog()) {
+                const auto tool = info.tool;
+                if (category && std::string_view(category) != info.category) ImGui::Separator();
+                category = info.category;
+                const bool enabled = std::ranges::find(data.tools, tool) != data.tools.end();
+                if (ImGui::MenuItem(cyui::trLabel((std::string("CyAudioLab.") + info.label).c_str(), info.label).c_str(), nullptr,
+                        workbench_.tool == tool, enabled)) {
+                    workbench_.tool = tool;
+                    workbench_.inspector_tab = 1;
+                    show_page(ui::Page::signal);
+                }
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu(label("View").c_str())) {
+            for (int i = 0; i < 5; ++i) {
+                const auto page = static_cast<ui::Page>(i);
+                const auto shortcut = "Ctrl+" + std::to_string(i + 1);
+                if (ImGui::MenuItem(cyui::trLabel((std::string("CyAudioLab.") + ui::page_label(page)).c_str(), ui::page_label(page)).c_str(),
+                        shortcut.c_str(), !app_page_ && workbench_.page == page)) show_page(page);
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem(label("Settings").c_str(), nullptr, app_page_ == AppPage::settings)) app_page_ = AppPage::settings;
+            if (ImGui::MenuItem(label("Activity log").c_str(), nullptr, app_page_ == AppPage::log)) app_page_ = AppPage::log;
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu(label("Help").c_str())) {
+            if (ImGui::MenuItem(label("User manual").c_str(), "F1")) open_manual();
+            if (ImGui::MenuItem(label("Keyboard shortcuts").c_str())) show_shortcuts_ = true;
+            ImGui::Separator();
+            if (ImGui::MenuItem(label("About CyAudioLab").c_str())) show_about_ = true;
+            ImGui::EndMenu();
+        }
+        ImGui::EndMainMenuBar();
+    }
+
+    void status_bar(const ui::WorkbenchData& data) {
+        if (cyui::beginStatusBar("##status")) {
+            if (const auto* track = data.source ? detail_track(*data.source, data.stream_index) : nullptr) {
+                const auto duration = data.frame_count && track->sample_rate > 0
+                    ? ui::format_time(static_cast<double>(*data.frame_count) / track->sample_rate) : std::string("--:--");
+                cyui::statusText(cyui::Tone::neutral, "%s   ·   %s   ·   %d Hz   ·   %d ch   ·   %s", path_text(data.source->path.filename()).c_str(),
+                    track->codec.c_str(), track->sample_rate, track->channels, duration.c_str());
+                ImGui::SameLine(0, cyui::dp(18));
+                cyui::statusText(cyui::Tone::neutral, "SHA-256 %s…", data.source->sha256.substr(0, 12).c_str());
+                cyui::tooltip(data.source->sha256.c_str());
+            } else {
+                cyui::statusText(cyui::Tone::neutral, "%s", tr("No source").c_str());
+            }
+            ImGui::SameLine(0, cyui::dp(18));
+            if (data.document) {
+                const auto state = session_->manifest.empty() ? tr("Unsaved case") : data.dirty ? tr("Modified") : tr("Saved");
+                cyui::statusText(data.dirty ? cyui::Tone::warning : cyui::Tone::neutral, "%s", state.c_str());
+                if (!session_->manifest.empty()) cyui::tooltip(path_text(session_->manifest).c_str());
+            }
+            ImGui::SameLine(0, cyui::dp(18));
+            if (!error_.empty()) {
+                cyui::statusText(cyui::Tone::error, "%s", error_.c_str());
+                cyui::tooltip(error_.c_str());
+            } else if (data.busy) {
+                cyui::statusText(cyui::Tone::info, "%s%s", tr("Task in progress").c_str(),
+                    data.queued ? (" (+" + std::to_string(data.queued) + ")").c_str() : "");
+            } else {
+                cyui::statusText(cyui::Tone::neutral, "%s", tr("Ready").c_str());
+            }
+        }
+        cyui::endStatusBar();
+    }
+
+    static const audio::AudioTrack* detail_track(const audio::SourceFile& source, int stream) {
+        for (const auto& track : source.media.audio_tracks) {
+            if (track.stream_index == stream) return &track;
+        }
+        return nullptr;
+    }
+
+    void sidebar(const ui::WorkbenchData& data) {
+        if (cyui::beginSidebar("##navigation", 196)) {
+            cyui::sidebarHeader("CYAUDIOLAB", CYAUDIOLAB_VERSION_TEXT);
+            cyui::sidebarGroup(tr("INVESTIGATION").c_str());
+            for (int i = 0; i < 5; ++i) {
+                const auto page = static_cast<ui::Page>(i);
+                std::string badge;
+                if (data.document && page == ui::Page::results) {
+                    if (const auto count = ui::result_count(*data.document)) badge = std::to_string(count);
+                } else if (data.document && page == ui::Page::annotations && !data.document->annotations.empty()) {
+                    badge = std::to_string(data.document->annotations.size());
+                } else if (page == ui::Page::integrity && data.replay) {
+                    badge = data.replay->matches_recorded ? "OK" : "!";
+                }
+                const auto text = cyui::tr((std::string("CyAudioLab.") + ui::page_label(page)).c_str(), ui::page_label(page));
+                if (cyui::sidebarItem(ui::page_icon(page), text.c_str(), !app_page_ && workbench_.page == page,
+                        badge.empty() ? nullptr : badge.c_str())) show_page(page);
+            }
+            cyui::sidebarGroup(tr("APPLICATION").c_str());
+            if (cyui::sidebarItem(cyui::icon::settings, tr("Settings").c_str(), app_page_ == AppPage::settings)) app_page_ = AppPage::settings;
+            if (cyui::sidebarItem(cyui::icon::document, tr("Activity log").c_str(), app_page_ == AppPage::log)) app_page_ = AppPage::log;
+            if (cyui::sidebarItem(cyui::icon::help, tr("User manual").c_str(), false)) open_manual();
+        }
+        cyui::endSidebar();
+    }
+
+    std::optional<fs::path> manual() const {
+        std::vector<fs::path> candidates;
+        if (const char* base = SDL_GetBasePath()) {
+            const auto root = make_path(base);
+            candidates.push_back(root / "Documentation" / "Documentation.html");
+            candidates.push_back(root.parent_path().parent_path() / "Documentation" / "Documentation.html");
+        }
+#ifdef CYAUDIOLAB_SOURCE_DIR
+        candidates.push_back(make_path(CYAUDIOLAB_SOURCE_DIR) / "Documentation" / "Documentation.html");
+#endif
+        for (const auto& candidate : candidates) {
+            std::error_code error;
+            if (fs::is_regular_file(candidate, error)) return candidate;
+        }
+        return std::nullopt;
+    }
+
+    void open_manual() {
+        if (const auto file = manual()) {
+            auto url = "file:///" + path_text(fs::absolute(*file).generic_u8string());
+            url += preferences_.language == "fr" ? "#/fr/overview" : "#/en/overview";
+            SDL_OpenURL(url.c_str());
+        } else {
+            fail(tr("The offline manual was not found next to the application."));
+        }
+    }
+
+    void draw_help() {
+        if (cyui::beginModal(label("Keyboard shortcuts").c_str(), &show_shortcuts_, 560)) {
+            constexpr std::pair<const char*, const char*> rows[]{
+                {"Ctrl+O", "Open an audio file"}, {"Ctrl+Shift+O", "Open a case"}, {"Ctrl+S", "Save the case"},
+                {"Ctrl+Shift+S", "Save the case under a new name"}, {"Space", "Play or stop"},
+                {"Home", "Cursor to the start of the selection"}, {"Ctrl+Enter", "Run the selected analysis"},
+                {"F5", "Verify the case"}, {"Esc", "Cancel the running task"}, {"Ctrl+1 … Ctrl+5", "Go to a page"},
+                {"Ctrl+F", "Filter a list"}, {"F1", "Open the manual"}};
+            if (ImGui::BeginTable("##shortcuts", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+                ImGui::TableSetupColumn(label("Shortcut").c_str(), ImGuiTableColumnFlags_WidthFixed, cyui::dp(140));
+                ImGui::TableSetupColumn(label("Action").c_str());
+                ImGui::TableHeadersRow();
+                for (const auto& [keys, action] : rows) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    cyui::kbd(keys);
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(tr(action).c_str());
+                }
+                ImGui::EndTable();
+            }
+            cyui::sectionTitle(tr("Mouse").c_str());
+            ImGui::PushTextWrapPos(0);
+            cyui::textDim("%s", tr("Wheel: zoom the time view · Shift+wheel: scroll · Middle drag: pan · Drag: select · Double-click: clear the selection").c_str());
+            ImGui::PopTextWrapPos();
+            cyui::modalButtons("Close", nullptr);
+            cyui::endModal();
+        }
+        if (cyui::beginModal(label("About CyAudioLab").c_str(), &show_about_, 520)) {
+            cyui::heading("CyAudioLab", 1);
+            cyui::textDim("%s %s", tr("Version").c_str(), CYAUDIOLAB_VERSION_TEXT);
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextUnformatted(tr("Local audio investigation: signal examination, forensic analyses, reproducible case files and reports.").c_str());
+            ImGui::PopTextWrapPos();
+            licenses();
+            cyui::modalButtons("Close", nullptr);
+            cyui::endModal();
+        }
+    }
+
+    void licenses() {
+        const auto& descriptor = audio::speech_detector_model();
+        cyui::sectionTitle(tr("Licenses").c_str());
+        cyui::textDim("%s · MIT   |   CyToolsCore · MIT   |   CyUI · MIT   |   Dear ImGui · MIT", tr("Engine and application").c_str());
+        cyui::textDim("SDL · zlib   |   FFmpeg · LGPL   |   %s AASIST · %s", tr("Model").c_str(), descriptor.license.c_str());
+    }
+
     void draw_confirmation() {
         if (!confirmation_) return;
         const auto title = label("Case changed");
         if (!ImGui::IsPopupOpen(title.c_str())) ImGui::OpenPopup(title.c_str());
         if (!ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
         ImGui::TextUnformatted(tr("Save or discard changes to the current case before continuing.").c_str());
+        cyui::space(6);
         if (cyui::primaryButton(label("Save and continue").c_str())) {
             continuation_ = confirmation_;
             confirmation_.reset();
@@ -596,14 +994,14 @@ private:
             save();
         }
         ImGui::SameLine();
-        if (cyui::button(label("Discard changes").c_str())) {
+        if (cyui::dangerButton(label("Discard changes").c_str())) {
             const auto action = *confirmation_;
             confirmation_.reset();
             ImGui::CloseCurrentPopup();
             continue_to(action);
         }
         ImGui::SameLine();
-        if (cyui::button(label("Cancel").c_str())) {
+        if (cyui::button(label("Cancel").c_str()) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             confirmation_.reset();
             next_case_.clear();
             ImGui::CloseCurrentPopup();
@@ -611,87 +1009,140 @@ private:
         ImGui::EndPopup();
     }
 
+    // ------------------------------------------------------------ Application pages
+
     void input(const char* name, Dialog kind, fs::path& file) {
+        const cyui::ScopedID id(name);
         cyui::property(tr(name).c_str());
-        const auto shown = file.empty() ? tr(name) : path_text(file.filename());
-        if (cyui::button((shown + "###file").c_str())) choose(kind);
-        if (!file.empty()) {
-            cyui::tooltip(path_text(file).c_str());
+        if (file.empty()) {
+            if (cyui::button(label("Choose…").c_str(), cyui::Variant::outline)) choose(kind);
             ImGui::SameLine();
-            if (cyui::button(label("Clear").c_str())) file.clear();
+            cyui::textFaint("%s", tr("Not set").c_str());
+            return;
         }
+        if (cyui::button((path_text(file.filename()) + "###file").c_str())) choose(kind);
+        cyui::tooltip(path_text(file).c_str());
+        ImGui::SameLine();
+        if (cyui::iconButton(cyui::icon::close, tr("Clear").c_str())) file.clear();
     }
 
-    void options(float dpi) {
+    void settings(float dpi) {
+        cyui::panelHeader(tr("Settings").c_str());
         bool modified = false;
-        if (cyui::beginProperties("##appearance")) {
-            cyui::property(tr("Language").c_str());
-            if (ImGui::BeginCombo("##locale", preferences_.language == "fr" ? "Français" : "English")) {
-                if (ImGui::Selectable("English", preferences_.language == "en")) { preferences_.language = "en"; modified = true; }
-                if (ImGui::Selectable("Français", preferences_.language == "fr")) { preferences_.language = "fr"; modified = true; }
-                ImGui::EndCombo();
-            }
-            cyui::property(tr("Theme").c_str());
-            if (ImGui::BeginCombo("##theme", preferences_.theme.c_str())) {
-                for (const auto* theme : themes) {
-                    if (ImGui::Selectable(theme, preferences_.theme == theme)) { preferences_.theme = theme; modified = true; }
+        if (cyui::beginSection(tr("Appearance").c_str())) {
+            if (cyui::beginProperties("##appearance", 170)) {
+                cyui::property(tr("Language").c_str());
+                ImGui::SetNextItemWidth(cyui::dp(260));
+                if (ImGui::BeginCombo("##locale", preferences_.language == "fr" ? "Français" : "English")) {
+                    if (ImGui::Selectable("English", preferences_.language == "en")) { preferences_.language = "en"; modified = true; }
+                    if (ImGui::Selectable("Français", preferences_.language == "fr")) { preferences_.language = "fr"; modified = true; }
+                    ImGui::EndCombo();
                 }
-                ImGui::EndCombo();
+                cyui::property(tr("Theme").c_str());
+                const auto current = std::ranges::find(themes, preferences_.theme) - themes.begin();
+                ImGui::SetNextItemWidth(cyui::dp(260));
+                if (ImGui::BeginCombo("##theme", tr(theme_names[static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(current, 0, 4))]).c_str())) {
+                    for (std::size_t i = 0; i < themes.size(); ++i) {
+                        if (ImGui::Selectable(label(theme_names[i]).c_str(), preferences_.theme == themes[i])) {
+                            preferences_.theme = themes[i];
+                            modified = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                cyui::property(tr("Density").c_str());
+                const auto compact = tr("Compact");
+                const auto comfortable = tr("Comfortable");
+                const char* densities[]{compact.c_str(), comfortable.c_str()};
+                int density = preferences_.comfortable ? 1 : 0;
+                if (cyui::segmented("##density", densities, 2, &density, cyui::dp(260))) {
+                    preferences_.comfortable = density == 1;
+                    modified = true;
+                }
+                cyui::property(tr("Text size").c_str());
+                modified |= cyui::sliderBar("##font-size", &preferences_.font_scale, .8F, 1.6F, "%.2fx", cyui::dp(260));
+                cyui::endProperties();
             }
-            cyui::property(tr("Text size").c_str());
-            modified |= ImGui::SliderFloat("##font-size", &preferences_.font_scale, .8F, 1.6F, "%.2fx");
-            cyui::endProperties();
+            cyui::endSection();
         }
         if (modified) {
             apply(preferences_, dpi);
             try { write_preferences(data_ / "settings" / "ui-preferences.json", preferences_); }
             catch (const std::exception& error) { fail(error.what()); }
         }
-        cyui::sectionTitle(tr("Analysis inputs").c_str());
-        {
-            const cyui::ScopedDisabled disabled(jobs_.busy());
-            if (cyui::beginProperties("##analysis-inputs")) {
-                { const cyui::ScopedID id("comparison"); input("Second recording", Dialog::comparison, inputs_.comparison); }
-                { const cyui::ScopedID id("enf"); input("ENF reference", Dialog::enf, inputs_.enf_reference); }
-                { const cyui::ScopedID id("sidecar"); input("C2PA sidecar", Dialog::c2pa, inputs_.c2pa_sidecar); }
+        if (cyui::beginSection(tr("Analysis inputs").c_str())) {
+            ImGui::PushTextWrapPos(0);
+            cyui::textDim("%s", tr("Files used by some analyses. You can also choose them from the Analyze tab of the Signal page.").c_str());
+            ImGui::PopTextWrapPos();
+            if (cyui::beginProperties("##analysis-inputs", 170)) {
+                input("Second recording", Dialog::comparison, inputs_.comparison);
+                input("ENF reference", Dialog::enf, inputs_.enf_reference);
+                input("C2PA sidecar", Dialog::c2pa, inputs_.c2pa_sidecar);
                 cyui::endProperties();
             }
+            cyui::endSection();
         }
-        cyui::sectionTitle(tr("Models").c_str());
-        const auto& descriptor = audio::speech_detector_model();
-        cyui::textDim("%s   ·   %s   ·   %.2f MiB", descriptor.id.c_str(), descriptor.license.c_str(),
-            static_cast<double>(descriptor.byte_size) / 1048576);
-        cyui::textDim("%s", tr(catalog_.local ? "Local model verified" : "Local model absent").c_str());
-        constexpr std::array hub_status{"Checking model catalog", "Shared model not ready", "Shared model verified", "CyModelHub unavailable"};
-        cyui::textDim("%s", tr(hub_status[static_cast<std::size_t>(catalog_.hub)]).c_str());
-        if (!catalog_.detail.empty()) cyui::tooltip(catalog_.detail.c_str());
-        if (!audio::onnx_available()) cyui::textDim("%s", tr("ONNX Runtime is unavailable in this build.").c_str());
-        {
+        if (cyui::beginSection(tr("Synthetic speech model").c_str())) {
+            const auto& descriptor = audio::speech_detector_model();
+            if (cyui::beginProperties("##model", 170)) {
+                cyui::property(tr("Model").c_str());
+                cyui::textDim("%s  ·  %s  ·  %.2f MiB", descriptor.id.c_str(), descriptor.license.c_str(),
+                    static_cast<double>(descriptor.byte_size) / 1048576);
+                cyui::property("Local");
+                cyui::badge(tr(catalog_.local ? "Local model verified" : "Local model absent").c_str(),
+                    catalog_.local ? cyui::Tone::success : cyui::Tone::warning);
+                cyui::property("CyModelHub");
+                constexpr std::array hub_status{"Checking model catalog", "Shared model not ready", "Shared model verified", "CyModelHub unavailable"};
+                const auto hub = static_cast<std::size_t>(catalog_.hub);
+                cyui::badge(tr(hub_status[std::min<std::size_t>(hub, 3)]).c_str(),
+                    catalog_.hub == app::HubState::ready ? cyui::Tone::success : catalog_.hub == app::HubState::unavailable ? cyui::Tone::neutral : cyui::Tone::info);
+                if (!catalog_.detail.empty()) cyui::tooltip(catalog_.detail.c_str());
+                cyui::endProperties();
+            }
+            if (!audio::onnx_available()) cyui::callout(cyui::Tone::info, tr("ONNX Runtime is unavailable in this build.").c_str());
             const cyui::ScopedDisabled disabled(jobs_.busy() || !audio::onnx_available());
             if (cyui::button(label("Refresh models").c_str())) refresh_models();
             ImGui::SameLine();
             if (cyui::button(label("Import model file").c_str())) choose(Dialog::model);
             if (!catalog_.local) {
                 ImGui::SameLine();
-                if (cyui::button(label("Download model").c_str())) import_model();
+                if (cyui::primaryButton(label("Download model").c_str())) import_model();
                 if (catalog_.hub == app::HubState::ready) {
                     ImGui::SameLine();
                     if (cyui::button(label("Use shared model").c_str())) import_model(catalog_.shared_file);
                 }
             }
+            cyui::endSection();
         }
-        if (jobs_.busy()) {
-            if (auto progress = jobs_.progress()) {
-                const auto ratio = progress->total && *progress->total ? static_cast<float>(
-                    static_cast<double>(progress->completed) / static_cast<double>(*progress->total)) : -1.F;
-                cyui::progressBar(std::clamp(ratio, -1.F, 1.F), cyui::dp(-1, 0), tr("Task in progress").c_str());
-            }
-            if (cyui::button(label("Cancel").c_str())) jobs_.cancel();
+        if (cyui::beginSection(tr("Data folder").c_str())) {
+            cyui::textMono("%s", path_text(data_).c_str());
+            cyui::textDim("%s", tr("Models, preferences and logs are stored here.").c_str());
+            if (cyui::button(label("Open folder").c_str())) open_location(data_);
+            cyui::endSection();
         }
-        if (!error_.empty()) cyui::callout(cyui::Tone::error, error_.c_str());
-        cyui::sectionTitle(tr("Licenses").c_str());
-        cyui::textDim("%s · MIT   |   CyToolsCore · MIT   |   CyUI · MIT   |   Dear ImGui · MIT", tr("Engine and application").c_str());
-        cyui::textDim("SDL · zlib   |   FFmpeg · SDK   |   %s AASIST · %s", tr("Model").c_str(), descriptor.license.c_str());
+        if (cyui::beginSection(tr("About").c_str())) {
+            cyui::textDim("CyAudioLab %s", CYAUDIOLAB_VERSION_TEXT);
+            if (!audio_output_) cyui::callout(cyui::Tone::warning, tr("An audio output is unavailable.").c_str());
+            if (cyui::button(label("Open the user manual").c_str())) open_manual();
+            licenses();
+            cyui::endSection();
+        }
+    }
+
+    void activity_log() {
+        cyui::panelHeader(tr("Activity log").c_str());
+        if (cyui::iconTextButton(cyui::icon::copy, label("Copy log").c_str())) ImGui::SetClipboardText(log_.c_str());
+        ImGui::SameLine();
+        if (cyui::iconTextButton(cyui::icon::trash, label("Clear log").c_str())) log_.clear();
+        ImGui::SameLine();
+        if (cyui::iconTextButton(cyui::icon::folder, label("Open folder").c_str())) open_location(data_ / "logs");
+        cyui::space(4);
+        if (log_.empty()) {
+            cyui::emptyState(tr("No events yet.").c_str(), "", cyui::icon::document);
+            return;
+        }
+        const cyui::ScopedFont mono(cyui::monoFont());
+        ImGui::InputTextMultiline("##diagnostics", log_.data(), log_.size() + 1, {-1, -1}, ImGuiInputTextFlags_ReadOnly);
     }
 };
 
@@ -700,6 +1151,7 @@ struct DesktopArgs {
     fs::path input;
     fs::path capture;
     bool smoke{};
+    std::optional<int> capture_page;
 };
 
 DesktopArgs parse_arguments(int argc, char** argv) {
@@ -708,6 +1160,7 @@ DesktopArgs parse_arguments(int argc, char** argv) {
         const std::string_view token(argv[i]);
         if (token == "--data-dir" && i + 1 < argc) args.data = make_path(argv[++i]);
         else if (token == "--capture" && i + 1 < argc) args.capture = make_path(argv[++i]);
+        else if (token == "--capture-page" && i + 1 < argc) args.capture_page = std::clamp(std::atoi(argv[++i]), 0, 4);
         else if (token == "--smoke-test") args.smoke = true;
         else if (token.starts_with("-") || !args.input.empty()) throw std::runtime_error("Invalid command line");
         else args.input = make_path(token);
@@ -727,8 +1180,9 @@ int desktop(DesktopArgs args) {
     fs::create_directories(args.data / "settings");
     fs::create_directories(args.data / "logs");
     const auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (args.smoke ? SDL_WINDOW_HIDDEN : 0);
-    std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(SDL_CreateWindow("CyAudioLab", 1300, 860, flags), SDL_DestroyWindow);
+    std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(SDL_CreateWindow("CyAudioLab", 1480, 920, flags), SDL_DestroyWindow);
     if (!window) throw std::runtime_error(SDL_GetError());
+    SDL_SetWindowMinimumSize(window.get(), 900, 600);
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
         SDL_CreateRenderer(window.get(), args.smoke ? "software" : nullptr), SDL_DestroyRenderer);
     if (!renderer) throw std::runtime_error(SDL_GetError());
@@ -759,6 +1213,7 @@ int desktop(DesktopArgs args) {
     Application app(window.get(), fs::absolute(args.data), preferences, audio_output);
 
     int smoke_phase = 0;
+    int capture_frames = 0;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(40);
     while (!app.closing()) {
         SDL_Event event;
@@ -788,6 +1243,9 @@ int desktop(DesktopArgs args) {
                 app.smoke_listen();
                 ++smoke_phase;
             } else if (smoke_phase == 3 && app.observed_playback()) {
+                if (args.capture_page) app.show_page(static_cast<ui::Page>(*args.capture_page));
+                ++smoke_phase;
+            } else if (smoke_phase == 4 && ++capture_frames > 3) {
                 smoke_complete = true;
             }
         }
@@ -796,12 +1254,7 @@ int desktop(DesktopArgs args) {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        const auto* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(viewport->WorkPos);
-        ImGui::SetNextWindowSize(viewport->WorkSize);
-        ImGui::Begin("##cyaudiolab", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
         app.draw(dpi);
-        ImGui::End();
         cyui::renderNotifications();
         ImGui::Render();
         const auto color = ImGui::ColorConvertU32ToFloat4(cyui::palette().bg0);
