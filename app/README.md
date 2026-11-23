@@ -19,6 +19,7 @@ Le projet racine propose trois cibles. `CyAudioLab::Core` est le moteur C++20. `
 ```powershell
 cmake -S . -B build/desktop -DCYAUDIOLAB_BUILD_APP=ON `
   -DCYAUDIOLAB_CYUI_SOURCE_DIR=CHEMIN_SOURCE_CYUI `
+  -DCYAUDIOLAB_CYDSP_SOURCE_DIR=CHEMIN_SOURCE_CYDSP `
   -DCMAKE_PREFIX_PATH="CHEMIN_SDK_CYTOOLS;CHEMIN_SDK_SDL3" `
   -DFFmpeg_ROOT=CHEMIN_SDK_FFMPEG `
   -DCYAUDIOLAB_JSON_INCLUDE_DIR=CHEMIN_INCLUDE_JSON
@@ -26,6 +27,6 @@ cmake --build build/desktop --config Release
 cmake --install build/desktop --config Release --component Desktop --prefix build/desktop-install
 ```
 
-Utiliser SDL3 ≥ 3.2, le SDK natif CyToolsCommunication ≥ 0.14 de CyToolsCore et une configuration CyUI compatible avec les backends SDL3 de son checkout. Dans le projet CyToolsCore, le guide `Docs/NativeCommunication.md` décrit la compilation du SDK natif et de sa dépendance CyMCPSDK. Les options Core `CYAUDIOLAB_ENABLE_ONNX` et `CYAUDIOLAB_ENABLE_C2PA` activent les outils facultatifs. Sous Windows, le build place les DLL nécessaires à côté de l’exécutable.
+Utiliser SDL3 ≥ 3.2, le SDK natif CyToolsCommunication ≥ 0.14 de CyToolsCore et une configuration CyUI compatible avec les backends SDL3 de son checkout. Dans le projet CyToolsCore, le guide `Docs/NativeCommunication.md` décrit la compilation du SDK natif et de sa dépendance CyMCPSDK. L’application intègre les plugins de `CyAudioLab::Tools`, compilés avec CyDSP ≥ 0.4.6, et charge au démarrage les bibliothèques des dossiers `plugins` (à côté de l’exécutable et dans les données utilisateur, voir le [guide des plugins](../docs/plugins.fr.md)). Les options Core `CYAUDIOLAB_ENABLE_ONNX` et `CYAUDIOLAB_ENABLE_C2PA` activent les outils facultatifs. Sous Windows, le build place les DLL nécessaires à côté de l’exécutable.
 
 Dans une application existante, intégrer uniquement `CyAudioLab::Core` ou ajouter `CyAudioLab::UI` selon le [guide du module](../ui/README.md).

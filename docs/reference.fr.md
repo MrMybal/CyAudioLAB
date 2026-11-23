@@ -625,3 +625,7 @@ Le moteur fourni accepte un graphe ONNX autonome avec une entrée mono `float32`
 ## Licence
 
 Le code CyAudioLab est distribué sous [licence MIT](../LICENSE). FFmpeg, ONNX Runtime et les autres dépendances conservent leurs licences respectives. Les modèles et corpus d’évaluation suivent leurs propres conditions de redistribution.
+
+## Plugins (schéma 17)
+
+[`plugin.hpp`](../include/cy_audio_lab/plugin.hpp) définit `Plugin`, `PluginDescriptor`, `PluginRequest`, `PluginResult` et `PluginRegistry`. `CaseDocument::plugin_analyses` (`RecordedPluginAnalysis`) et `CaseDocument::processed_excerpts` (`RecordedProcessedExcerpt`) portent le schéma à 17. `record_case_plugin_analysis()`, `replay_case_plugin_analysis()`, `record_case_processed_excerpt()` et `replay_case_processed_excerpt()` les produisent et les rejouent. `replay_case(document, directory, models, plugins)` les inclut dans la vérification ; sans registre, ils sont signalés comme indisponibles. `CyAudioLab::Tools` (`register_builtin_plugins()`) fournit les 23 outils intégrés, écrits avec CyDSP. Le contrat complet et l’interface C des bibliothèques externes sont décrits dans le [guide des plugins](plugins.fr.md).

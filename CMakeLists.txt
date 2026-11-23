@@ -9,6 +9,7 @@ list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 option(CYAUDIOLAB_BUILD_TESTS "Build CyAudioLab integration tests" ${PROJECT_IS_TOP_LEVEL})
 option(CYAUDIOLAB_BUILD_UI "Build the reusable CyUI panels" OFF)
 option(CYAUDIOLAB_BUILD_APP "Build the standalone CyAudioLab application" OFF)
+option(CYAUDIOLAB_BUILD_TOOLS "Build the built-in plugins (requires CyDSP)" OFF)
 option(CYAUDIOLAB_ENABLE_MODEL_DOWNLOADS "Enable the built-in HTTPS model transport" ON)
 option(CYAUDIOLAB_ENABLE_ONNX "Enable the ONNX Runtime CPU waveform backend" OFF)
 option(CYAUDIOLAB_ENABLE_C2PA "Enable verification with the official C2PA SDK" OFF)
@@ -28,6 +29,7 @@ add_library(cy_audio_lab
     src/models.cpp
     src/onnx.cpp
     src/operation.cpp
+    src/plugin.cpp
     src/speech_detection.cpp
 )
 add_library(CyAudioLab::Core ALIAS cy_audio_lab)
@@ -117,6 +119,10 @@ if(CYAUDIOLAB_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+if((CYAUDIOLAB_BUILD_TOOLS OR CYAUDIOLAB_BUILD_APP) AND NOT TARGET CyAudioLab::Tools)
+    set(CYAUDIOLAB_TOOLS_BUILD_TESTS ${CYAUDIOLAB_BUILD_TESTS})
+    add_subdirectory(tools)
+endif()
 if((CYAUDIOLAB_BUILD_UI OR CYAUDIOLAB_BUILD_APP) AND NOT TARGET CyAudioLab::UI)
     add_subdirectory(ui)
 endif()

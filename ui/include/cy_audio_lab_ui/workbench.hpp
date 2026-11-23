@@ -5,6 +5,7 @@
 
 #include <array>
 #include <filesystem>
+#include <map>
 #include <span>
 #include <variant>
 
@@ -27,7 +28,7 @@ enum class ToolScope {
 };
 
 // Additional files that some tools read. The host owns the paths and the file dialogs.
-enum class ToolInput { comparison, enf_reference, c2pa_sidecar };
+enum class ToolInput { comparison, enf_reference, c2pa_sidecar, plugin_reference };
 
 struct ToolInfo {
     Tool tool{};
@@ -64,6 +65,18 @@ enum class FileAction {
 struct SelectSource { std::string sha256; };
 struct SelectStream { int stream_index{}; };
 struct Seek { int stream_index{}; std::uint64_t frame{}; };
+// One processing plugin of the listening chain.
+struct ChainStep {
+    PluginRun run;
+    bool enabled{true};
+    bool operator==(const ChainStep& other) const {
+        return enabled == other.enabled && run.plugin_id == other.run.plugin_id && run.parameters == other.run.parameters
+            && run.regions == other.run.regions && run.reference == other.run.reference
+            && run.band.has_value() == other.run.band.has_value()
+            && (!run.band || (run.band->low_hz == other.run.band->low_hz && run.band->high_hz == other.run.band->high_hz));
+    }
+};
+
 // Listening aids. They change only what is played, never the evidence or the recorded measurements.
 struct ListeningOptions {
     bool loop{};
@@ -72,6 +85,7 @@ struct ListeningOptions {
     bool normalize{};           // Peak to -1 dBFS before the gain.
     bool reduce_noise{};
     float noise_reduction{0.7F}; // 0 to 1: strength of the spectral subtraction.
+    std::vector<ChainStep> chain; // Processing plugins applied in order before the gain.
     bool operator==(const ListeningOptions&) const = default;
 };
 
@@ -86,8 +100,13 @@ struct DeleteAnnotation { std::string id; };
 struct ViewRequest { AnalysisRequest selection; };
 // Show the host's file dialog for an input, or clear it.
 struct ChooseInput { ToolInput input{}; bool clear{}; };
+// Runs an analysis plugin and records its result. When reference_recording is set, the host supplies the
+// recording chosen for ToolInput::plugin_reference as run.reference.
+struct PluginAnalysis { AnalysisRequest selection; PluginRun run; bool reference_recording{}; };
+// Runs a processing chain on the selection and records the resulting mono WAV in the case.
+struct ExportProcessed { AnalysisRequest selection; std::vector<PluginRun> chain; bool reference_recording{}; };
 using Request = std::variant<FileAction, SelectSource, SelectStream, Seek, Audition, AnalysisRequest, SaveAnnotation,
-    DeleteAnnotation, ViewRequest, ChooseInput, PlaybackSettings, EditCase>;
+    DeleteAnnotation, ViewRequest, ChooseInput, PlaybackSettings, EditCase, PluginAnalysis, ExportProcessed>;
 
 struct Progress {
     OperationStage stage{};
@@ -145,7 +164,7 @@ private:
 };
 
 // Marks drawn over the time views: annotations and recorded findings.
-enum class MarkerKind { annotation, finding, discontinuity, dtmf, comparison, speech };
+enum class MarkerKind { annotation, finding, discontinuity, dtmf, comparison, speech, plugin };
 struct Marker {
     MarkerKind kind{};
     FrameRange frames; // begin == end is a point.
@@ -169,6 +188,16 @@ struct SignalState {
     // Reference point of the spectrogram measurement (right click): time, frequency and level.
     std::optional<cyui::Point> reference;
     float reference_level{};
+    // Time-frequency regions drawn on the spectrogram (Shift+drag, or drag with the region tool).
+    bool region_tool{};
+    std::vector<TimeFrequencyRegion> regions;
+    std::optional<cyui::Point> region_anchor; // Drag in progress: time (s) and frequency (Hz).
+};
+
+// A frequency track drawn over the spectrogram, in track seconds and Hz. NaN marks a gap.
+struct TrackOverlay {
+    std::string label;
+    std::vector<cyui::Point> points;
 };
 
 struct SignalInteraction {
@@ -176,16 +205,19 @@ struct SignalInteraction {
     std::optional<FrameRange> selection;
     bool selection_cleared{};
     std::optional<std::size_t> marker; // Index of a clicked marker.
+    std::optional<TimeFrequencyRegion> region; // A region the user has just drawn.
 };
 
 // Draws into the current ImGui window. The optional playhead uses decoded frames.
 [[nodiscard]] SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDisplay& display,
-    std::optional<std::uint64_t> playhead = {}, std::span<const Marker> markers = {});
+    std::optional<std::uint64_t> playhead = {}, std::span<const Marker> markers = {},
+    std::span<const TrackOverlay> tracks = {});
 
 struct ToolInputs {
     std::filesystem::path comparison;
     std::filesystem::path enf_reference;
     std::filesystem::path c2pa_sidecar;
+    std::filesystem::path plugin_reference;
     bool model_ready{};
 };
 
@@ -210,6 +242,7 @@ struct WorkbenchData {
     bool dirty{};
     std::size_t queued{}; // Requests waiting behind the current task.
     std::string_view case_path; // Saved manifest, empty for an unsaved case.
+    const PluginRegistry* plugins{}; // Analysis and processing plugins offered by the host.
 };
 
 enum class Page { overview, signal, results, annotations, integrity };
@@ -245,6 +278,12 @@ struct WorkbenchState {
     bool editing_case{};
     std::string title_draft;
     CaseInformation information_draft;
+    // Plugins.
+    std::string plugin;                                   // Selected analysis plugin; empty selects state.tool.
+    std::map<std::string, PluginParameters> plugin_values; // Values edited per plugin.
+    std::optional<FrameRange> noise_sample;               // Passage used by plugins that need a noise sample.
+    std::string overlay_result;                           // Plugin result whose tracks are drawn on the spectrogram.
+    std::string chain_add;                                // Processor picked in the "Add" list.
 };
 
 // Register once during host startup, before drawing contexts concurrently.

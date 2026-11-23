@@ -1,5 +1,7 @@
 #include "session.hpp"
 
+#include <cy_audio_lab_tools/tools.hpp>
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <imgui_impl_sdl3.h>
@@ -60,6 +62,11 @@ void translations() {
         {"Save or discard changes to the current case before continuing.", "Enregistrez ou abandonnez les changements du dossier en cours."},
         {"Save and continue", "Enregistrer et continuer"}, {"Discard changes", "Abandonner les changements"}, {"Cancel", "Annuler"},
         {"Completed", "Terminé"}, {"Cancelled", "Annulé"}, {"Task in progress", "Traitement en cours"},
+        {"Plugins", "Plugins"}, {"Plugin not loaded", "Plugin non chargé"}, {"Tool", "Outil"}, {"Kind", "Type"},
+        {"Origin", "Origine"}, {"Built-in", "Intégré"}, {"Processing", "Traitement"},
+        {"Processed excerpt", "Extrait traité"}, {"Reference recording", "Enregistrement de référence"},
+        {"Analysis and processing tools. Copy a plugin library (.dll) into one of these folders, then restart CyAudioLab. A case records the plugin and its version, and its verification needs the same plugin.",
+            "Outils d’analyse et de traitement. Copiez une bibliothèque de plugin (.dll) dans l’un de ces dossiers, puis redémarrez CyAudioLab. Un dossier enregistre le plugin et sa version, et sa vérification demande le même plugin."},
         {"An audio output is unavailable.", "Aucune sortie audio disponible."},
         {"ONNX Runtime is unavailable in this build.", "ONNX Runtime est indisponible dans cette compilation."},
         {"Engine and application", "Moteur et application"}, {"Model", "Modèle"},
@@ -231,7 +238,7 @@ private:
     std::jthread thread_;
 };
 
-enum class Dialog { audio, open_case, save_case, html, json, comparison, enf, c2pa, model };
+enum class Dialog { audio, open_case, save_case, html, json, comparison, enf, c2pa, model, plugin_reference };
 struct DialogResult { Dialog kind; fs::path file; std::string error; };
 struct DialogMailbox {
     std::mutex mutex;
@@ -328,6 +335,27 @@ public:
         : window_(window), data_(std::move(data)), preferences_(std::move(preferences)),
           models_(data_ / "models"), session_(std::make_shared<app::Session>(app::empty_session(data_))), audio_output_(audio_output) {
         refresh_models();
+        load_plugins();
+    }
+
+    // Built-in tools, then the libraries of the application and user plugin folders.
+    void load_plugins() {
+        auto registry = std::make_shared<audio::PluginRegistry>();
+        audio::tools::register_builtin_plugins(*registry);
+        for (const auto& folder : plugin_folders()) {
+            for (auto& problem : registry->load_directory(folder)) {
+                append_log(tr("Plugin not loaded") + ": " + path_text(problem.library.filename()) + " — " + problem.message);
+                plugin_problems_.push_back(std::move(problem));
+            }
+        }
+        plugins_ = std::move(registry);
+    }
+
+    std::vector<fs::path> plugin_folders() const {
+        std::vector<fs::path> folders;
+        if (const char* base = SDL_GetBasePath()) folders.push_back(make_path(base) / "plugins");
+        folders.push_back(data_ / "plugins");
+        return folders;
     }
 
     void open(const fs::path& path) {
@@ -368,6 +396,17 @@ public:
         for (const auto tool : {ui::Tool::channel_stats, ui::Tool::anomalies, ui::Tool::discontinuities}) {
             handle(ui::AnalysisRequest{tool, session_->stream, {}, {}, {}, {}});
         }
+    }
+    // A plugin analysis and a processed export, queued together.
+    void smoke_plugins() {
+        const auto frames = session_->frames.value_or(0);
+        const ui::AnalysisRequest whole{ui::Tool::signal_preview, session_->stream, {}, {}, {}, {}};
+        handle(ui::PluginAnalysis{whole, {"cy.noise_floor", {}, {}, {}, {}}, false});
+        auto passage = whole;
+        passage.frames = audio::FrameRange{0, std::min<std::uint64_t>(frames, 48000)};
+        audio::PluginRun equalizer{"cy.equalizer", {}, {}, {}, {}};
+        equalizer.parameters.values["preset"] = std::string("telephone");
+        handle(ui::ExportProcessed{passage, {equalizer}, false});
     }
     bool queue_empty() const { return queue_.empty(); }
     void show_page(ui::Page page) {
@@ -417,9 +456,9 @@ public:
                     continuation_.reset();
                     continue_to(action);
                 } else if (!queue_.empty()) {
-                    const auto next = queue_.front();
+                    auto next = std::move(queue_.front());
                     queue_.pop_front();
-                    handle(next);
+                    std::visit([&](auto&& request) { handle(std::move(request)); }, std::move(next));
                 }
             }
             if (closing_after_job_) {
@@ -448,7 +487,8 @@ public:
         const auto available_tools = tools();
         const auto* source = session_->source();
         const bool has_case = source || !session_->manifest.empty() || !session_->document.sources.empty();
-        const auto inputs = ui::ToolInputs{inputs_.comparison, inputs_.enf_reference, inputs_.c2pa_sidecar, catalog_.local};
+        const auto inputs = ui::ToolInputs{inputs_.comparison, inputs_.enf_reference, inputs_.c2pa_sidecar, inputs_.plugin_reference,
+            catalog_.local};
         const auto case_path = session_->manifest.empty() ? std::string() : path_text(session_->manifest);
         ui::WorkbenchData data;
         data.source_revision = session_->revision;
@@ -470,6 +510,7 @@ public:
         data.dirty = session_->dirty;
         data.queued = queue_.size();
         data.case_path = case_path;
+        data.plugins = plugins_.get();
 
         const auto page_before = workbench_.page;
         shortcuts(data);
@@ -524,8 +565,10 @@ private:
     std::optional<Confirmation> confirmation_;
     std::optional<Confirmation> continuation_;
     fs::path next_case_;
-    std::optional<ui::AnalysisRequest> pending_analysis_;
-    std::deque<ui::AnalysisRequest> queue_;
+    std::optional<ui::Request> pending_analysis_;
+    std::deque<ui::Request> queue_;
+    std::shared_ptr<const audio::PluginRegistry> plugins_;
+    std::vector<audio::PluginLoadProblem> plugin_problems_;
     bool close_{};
     bool closing_after_job_{};
     bool show_shortcuts_{};
@@ -608,7 +651,7 @@ private:
     }
 
     void choose(Dialog kind) {
-        if (jobs_.busy() && kind != Dialog::comparison && kind != Dialog::enf && kind != Dialog::c2pa) return;
+        if (jobs_.busy() && kind != Dialog::comparison && kind != Dialog::enf && kind != Dialog::c2pa && kind != Dialog::plugin_reference) return;
         {
             std::lock_guard lock(mailbox_->mutex);
             if (mailbox_->pending) return;
@@ -620,7 +663,7 @@ private:
         static constexpr SDL_DialogFileFilter c2pa[]{{"C2PA", "c2pa"}};
         static constexpr SDL_DialogFileFilter onnx[]{{"ONNX", "onnx;bin"}};
         std::span<const SDL_DialogFileFilter> filters = json;
-        if (kind == Dialog::audio || kind == Dialog::comparison) filters = audio_filters;
+        if (kind == Dialog::audio || kind == Dialog::comparison || kind == Dialog::plugin_reference) filters = audio_filters;
         else if (kind == Dialog::html) filters = html;
         else if (kind == Dialog::c2pa) filters = c2pa;
         else if (kind == Dialog::model) filters = onnx;
@@ -654,12 +697,13 @@ private:
         case Dialog::comparison: inputs_.comparison = dialog.file; break;
         case Dialog::enf: inputs_.enf_reference = dialog.file; break;
         case Dialog::c2pa: inputs_.c2pa_sidecar = dialog.file; break;
+        case Dialog::plugin_reference: inputs_.plugin_reference = dialog.file; break;
         case Dialog::model: import_model(dialog.file); break;
         }
         if (pending_analysis_) {
-            const auto request = *pending_analysis_;
+            auto request = std::move(*pending_analysis_);
             pending_analysis_.reset();
-            handle(request);
+            std::visit([&](auto&& item) { handle(std::move(item)); }, std::move(request));
         }
     }
 
@@ -679,8 +723,9 @@ private:
         case ui::FileAction::save_case: save(); break;
         case ui::FileAction::save_case_as: choose(Dialog::save_case); break;
         case ui::FileAction::replay_case:
-            run([models = models_](auto& session) {
-                session.replay = std::make_shared<audio::CaseReplayReport>(audio::replay_case(session.document, session.directory, &models));
+            run([models = models_, plugins = plugins_](auto& session) {
+                session.replay = std::make_shared<audio::CaseReplayReport>(audio::replay_case(session.document, session.directory, &models,
+                    plugins.get()));
             }, tr_ui("Verify the case"));
             break;
         case ui::FileAction::export_html: choose(Dialog::html); break;
@@ -717,9 +762,10 @@ private:
         player_.stop();
         error_.clear();
         last_task_.clear();
-        jobs_.start([session = session_, selection = std::move(request.selection), start = playhead_, listening = request.listening] {
+        jobs_.start([session = session_, selection = std::move(request.selection), start = playhead_, listening = request.listening,
+                        plugins = plugins_, reference = inputs_.plugin_reference] {
             WorkResult result;
-            result.playback = app::audition(*session, selection, start, listening);
+            result.playback = app::audition(*session, selection, start, listening, plugins.get(), reference);
             result.quiet = true;
             return result;
         });
@@ -751,20 +797,51 @@ private:
 
     void handle(ui::ChooseInput request) {
         auto& file = request.input == ui::ToolInput::comparison ? inputs_.comparison
-            : request.input == ui::ToolInput::enf_reference ? inputs_.enf_reference : inputs_.c2pa_sidecar;
+            : request.input == ui::ToolInput::enf_reference ? inputs_.enf_reference
+            : request.input == ui::ToolInput::plugin_reference ? inputs_.plugin_reference : inputs_.c2pa_sidecar;
         if (request.clear) file.clear();
         else choose(request.input == ui::ToolInput::comparison ? Dialog::comparison
-            : request.input == ui::ToolInput::enf_reference ? Dialog::enf : Dialog::c2pa);
+            : request.input == ui::ToolInput::enf_reference ? Dialog::enf
+            : request.input == ui::ToolInput::plugin_reference ? Dialog::plugin_reference : Dialog::c2pa);
+    }
+
+    std::string plugin_name(std::string_view id) const {
+        const auto* entry = plugins_ ? plugins_->find(id) : nullptr;
+        return entry ? tr_ui(entry->plugin->descriptor().label.c_str()) : std::string(id);
+    }
+
+    // Puts a request behind the running task. Returns false when it must run now.
+    bool enqueue(ui::Request request, const std::string& name) {
+        if (!jobs_.busy()) return false;
+        if (queue_.size() < 32) {
+            queue_.push_back(std::move(request));
+            cyui::notify((tr("Queued") + ": " + name).c_str(), cyui::Tone::info, 2.5F);
+        }
+        return true;
+    }
+
+    void handle(ui::PluginAnalysis request) {
+        const auto name = plugin_name(request.run.plugin_id);
+        if (enqueue(request, name)) return;
+        if (request.reference_recording && inputs_.plugin_reference.empty()) {
+            const auto* entry = plugins_->find(request.run.plugin_id);
+            if (entry && entry->plugin->descriptor().requires_reference) {
+                pending_analysis_ = std::move(request);
+                choose(Dialog::plugin_reference);
+                return;
+            }
+        }
+        run([request, inputs = inputs_, plugins = plugins_](auto& session) { app::analyze_plugin(session, request, inputs, *plugins); }, name);
+    }
+
+    void handle(ui::ExportProcessed request) {
+        const auto name = tr("Processed excerpt");
+        if (enqueue(request, name)) return;
+        run([request, inputs = inputs_, plugins = plugins_](auto& session) { app::export_processed(session, request, inputs, *plugins); }, name);
     }
 
     void handle(ui::AnalysisRequest request) {
-        if (jobs_.busy()) {
-            if (queue_.size() < 32) {
-                queue_.push_back(request);
-                cyui::notify((tr("Queued") + ": " + tr_ui(ui::tool_info(request.tool).label)).c_str(), cyui::Tone::info, 2.5F);
-            }
-            return;
-        }
+        if (enqueue(request, tr_ui(ui::tool_info(request.tool).label))) return;
         if (request.tool == ui::Tool::comparison && inputs_.comparison.empty()) {
             pending_analysis_ = request;
             choose(Dialog::comparison);
@@ -1058,6 +1135,51 @@ private:
 
     // ------------------------------------------------------------ Application pages
 
+    void plugins_section() {
+        if (!cyui::beginSection(tr("Plugins").c_str())) return;
+        ImGui::PushTextWrapPos(0);
+        cyui::textDim("%s", tr("Analysis and processing tools. Copy a plugin library (.dll) into one of these folders, then restart "
+            "CyAudioLab. A case records the plugin and its version, and its verification needs the same plugin.").c_str());
+        ImGui::PopTextWrapPos();
+        for (const auto& folder : plugin_folders()) {
+            const cyui::ScopedID id(path_text(folder).c_str());
+            if (cyui::iconTextButton(cyui::icon::folder, path_text(folder).c_str(), cyui::Variant::ghost)) {
+                std::error_code error;
+                fs::create_directories(folder, error);
+                const auto url = "file:///" + path_text(folder.generic_u8string());
+                SDL_OpenURL(url.c_str());
+            }
+        }
+        for (const auto& problem : plugin_problems_) {
+            cyui::callout(cyui::Tone::warning, (path_text(problem.library.filename()) + ": " + problem.message).c_str());
+        }
+        if (plugins_) {
+            constexpr auto flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
+            if (ImGui::BeginTable("##plugins", 4, flags)) {
+                ImGui::TableSetupColumn(tr("Tool").c_str());
+                ImGui::TableSetupColumn(tr("Kind").c_str());
+                ImGui::TableSetupColumn(tr("Version").c_str());
+                ImGui::TableSetupColumn(tr("Origin").c_str());
+                ImGui::TableHeadersRow();
+                for (const auto& entry : plugins_->entries()) {
+                    const auto& descriptor = entry.plugin->descriptor();
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(tr_ui(descriptor.label.c_str()).c_str());
+                    cyui::tooltip((descriptor.id + "\n" + tr_ui(descriptor.summary.c_str())).c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(tr(descriptor.kind == audio::PluginKind::analyzer ? "Analysis" : "Processing").c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(descriptor.version.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(entry.origin.builtin ? tr("Built-in").c_str() : path_text(entry.origin.library.filename()).c_str());
+                }
+                ImGui::EndTable();
+            }
+        }
+        cyui::endSection();
+    }
+
     void input(const char* name, Dialog kind, fs::path& file) {
         const cyui::ScopedID id(name);
         cyui::property(tr(name).c_str());
@@ -1125,10 +1247,12 @@ private:
                 input("Second recording", Dialog::comparison, inputs_.comparison);
                 input("ENF reference", Dialog::enf, inputs_.enf_reference);
                 input("C2PA sidecar", Dialog::c2pa, inputs_.c2pa_sidecar);
+                input("Reference recording", Dialog::plugin_reference, inputs_.plugin_reference);
                 cyui::endProperties();
             }
             cyui::endSection();
         }
+        plugins_section();
         if (cyui::beginSection(tr("Synthetic speech model").c_str())) {
             const auto& descriptor = audio::speech_detector_model();
             if (cyui::beginProperties("##model", 170)) {
@@ -1308,9 +1432,16 @@ int desktop(DesktopArgs args) {
                     })) {
                     throw std::runtime_error("Desktop analysis queue did not run every request");
                 }
+                app.smoke_plugins();
+                ++smoke_phase;
+            } else if (smoke_phase == 6 && app.queue_empty()) {
+                const auto& document = app.session().document;
+                if (document.plugin_analyses.size() != 1 || document.processed_excerpts.size() != 1) {
+                    throw std::runtime_error("Desktop plugin analysis or processed export did not run");
+                }
                 if (args.capture_page) app.show_page(static_cast<ui::Page>(*args.capture_page));
                 ++smoke_phase;
-            } else if (smoke_phase == 6 && ++capture_frames > 3) {
+            } else if (smoke_phase == 7 && ++capture_frames > 3) {
                 smoke_complete = true;
             }
         }

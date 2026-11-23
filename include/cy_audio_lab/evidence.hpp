@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cy_audio_lab/models.hpp>
+#include <cy_audio_lab/plugin.hpp>
 
 #include <array>
 #include <variant>
@@ -504,6 +505,47 @@ struct RecordedEncodingInspection {
     EncodingInspectionReport report;
 };
 
+// Result of an analysis plugin, saved from schema 17. Replay requires the same plugin and version.
+struct RecordedPluginAnalysis {
+    std::string id;
+    std::string plugin_id;
+    std::string plugin_label;                 // English label of the plugin when the analysis ran.
+    std::string plugin_version;
+    std::optional<std::string> plugin_sha256; // Library digest of an external plugin.
+    AnalysisSlice slice;                      // Empty frame range for file-scope plugins.
+    std::optional<FrequencyBand> band;
+    std::vector<TimeFrequencyRegion> regions;
+    std::optional<PluginReference> reference;
+    PluginParameters parameters;              // Complete parameter set used.
+    AnalyzerVersion analyzer;
+    PluginResult result;
+};
+
+// One processing plugin of an exported chain.
+struct ProcessingStep {
+    std::string plugin_id;
+    std::string plugin_label;
+    std::string plugin_version;
+    std::optional<std::string> plugin_sha256;
+    PluginParameters parameters;
+    std::optional<FrequencyBand> band;
+    std::vector<TimeFrequencyRegion> regions;
+    std::optional<PluginReference> reference;
+};
+
+// Mono IEEE float WAV produced by a processing chain (isolation, restoration), saved from schema 17.
+struct RecordedProcessedExcerpt {
+    std::string id;
+    AnalysisSlice slice;
+    std::vector<ProcessingStep> chain;
+    AnalyzerVersion analyzer;
+    std::filesystem::path relative_path;
+    std::string sha256;
+    std::uint64_t byte_size{};
+    int sample_rate{};
+    std::uint64_t frames{};
+};
+
 // Administrative context of an examination, written by the examiner. Free text, saved from schema 16.
 struct CaseInformation {
     std::string reference;    // Case or file number.
@@ -552,9 +594,11 @@ struct CaseDocument {
     std::vector<RecordedChannelStats> channel_stats;
     CaseInformation information;
     ReportSettings report;
+    std::vector<RecordedPluginAnalysis> plugin_analyses;
+    std::vector<RecordedProcessedExcerpt> processed_excerpts;
 };
 
-enum class CaseFileKind { source, excerpt, filtered_excerpt, c2pa_sidecar };
+enum class CaseFileKind { source, excerpt, filtered_excerpt, c2pa_sidecar, processed_excerpt };
 enum class CaseFileStatus { verified, missing, mismatch, unreadable };
 
 struct CaseFileVerification {
@@ -606,6 +650,38 @@ CYAUDIOLAB_API void save_case_replay(const std::filesystem::path& path, const Ca
     const std::filesystem::path& directory, const ModelStore* model_store = nullptr);
 [[nodiscard]] CYAUDIOLAB_API CaseReplayReport replay_case(const std::filesystem::path& manifest,
     const ModelStore* model_store = nullptr);
+// With a plugin registry, recorded plugin analyses and processed excerpts are replayed too; without one they are
+// reported as unavailable.
+[[nodiscard]] CYAUDIOLAB_API CaseReplayReport replay_case(const CaseDocument& document,
+    const std::filesystem::path& directory, const ModelStore* model_store, const PluginRegistry* plugins);
+
+// Runs an analysis plugin on a verified case source. The slice selects the track, range and channel; it is
+// widened to the whole track for whole-track plugins and ignored for file-scope plugins.
+[[nodiscard]] CYAUDIOLAB_API RecordedPluginAnalysis record_case_plugin_analysis(const CaseDocument& document,
+    const std::filesystem::path& directory, const PluginRegistry& plugins, const AnalysisSlice& slice,
+    const PluginRun& run, std::string id);
+
+struct PluginReplayResult {
+    PluginResult result;
+    bool matches_recorded{};
+};
+
+[[nodiscard]] CYAUDIOLAB_API PluginReplayResult replay_case_plugin_analysis(const CaseDocument& document,
+    const std::filesystem::path& directory, const PluginRegistry& plugins, std::string_view id);
+
+// Runs a processing chain on a verified case source and writes a new mono float WAV under the case directory.
+[[nodiscard]] CYAUDIOLAB_API RecordedProcessedExcerpt record_case_processed_excerpt(const CaseDocument& document,
+    const std::filesystem::path& directory, const PluginRegistry& plugins, const AnalysisSlice& slice,
+    std::span<const PluginRun> chain, const std::filesystem::path& relative_path, std::string id);
+
+struct ProcessedExcerptReplayResult {
+    AudioBuffer audio;
+    bool matches_recorded{};
+    double max_difference{}; // Largest absolute sample difference against the saved file.
+};
+
+[[nodiscard]] CYAUDIOLAB_API ProcessedExcerptReplayResult replay_case_processed_excerpt(const CaseDocument& document,
+    const std::filesystem::path& directory, const PluginRegistry& plugins, std::string_view id);
 
 struct EncodingInspectionReplayResult {
     EncodingInspectionReport report;

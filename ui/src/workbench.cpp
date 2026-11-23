@@ -787,6 +787,7 @@ void inspector_selection(WorkbenchState& state, const WorkbenchData& data, const
         edit_band(state.band, rate);
         cyui::endProperties();
     }
+    detail::region_section(state, data, track, requests);
 
     cyui::sectionTitle(tr("Listen").c_str());
     const bool can_play = data.playback_available && !data.busy;
@@ -820,13 +821,15 @@ void inspector_selection(WorkbenchState& state, const WorkbenchData& data, const
         }
         cyui::endProperties();
     }
+    detail::processing_chain(state, data, track, requests);
     listening.speed = std::clamp(listening.speed, 0.25F, 2.0F);
     listening.noise_reduction = std::clamp(listening.noise_reduction, 0.1F, 1.0F);
     if (data.playing && (listening.loop != before.loop || listening.speed != before.speed)) {
         requests.emplace_back(PlaybackSettings{listening});
     }
     if (data.playing && (listening.normalize != before.normalize || listening.gain_db != before.gain_db
-        || listening.reduce_noise != before.reduce_noise || listening.noise_reduction != before.noise_reduction)) {
+        || listening.reduce_noise != before.reduce_noise || listening.noise_reduction != before.noise_reduction
+        || !(listening.chain == before.chain))) {
         cyui::textFaint("%s", tr("Play again to apply the new settings.").c_str());
     }
     cyui::textFaint("%s", tr("Listening aids never change the evidence or the recorded results.").c_str());
@@ -834,14 +837,16 @@ void inspector_selection(WorkbenchState& state, const WorkbenchData& data, const
 
 void input_row(ToolInput input, const WorkbenchData& data, std::vector<Request>& requests, bool required) {
     const char* name = input == ToolInput::comparison ? "Second recording"
-        : input == ToolInput::enf_reference ? "ENF reference" : "C2PA sidecar";
+        : input == ToolInput::enf_reference ? "ENF reference" : input == ToolInput::plugin_reference ? "Reference recording" : "C2PA sidecar";
     const char* help = input == ToolInput::comparison ? "The other recording to align with the active one."
         : input == ToolInput::enf_reference ? "A JSON file with cadence_seconds and frequencies_hz from the grid operator."
+        : input == ToolInput::plugin_reference ? "Another recording used by the tool, added to the case as a source."
         : "A binary .c2pa manifest store, when the credentials are not embedded in the file.";
     std::filesystem::path path;
     if (data.inputs) {
         path = input == ToolInput::comparison ? data.inputs->comparison
-            : input == ToolInput::enf_reference ? data.inputs->enf_reference : data.inputs->c2pa_sidecar;
+            : input == ToolInput::enf_reference ? data.inputs->enf_reference
+            : input == ToolInput::plugin_reference ? data.inputs->plugin_reference : data.inputs->c2pa_sidecar;
     }
     const cyui::ScopedID id(static_cast<int>(input));
     cyui::property(tr(name).c_str(), tr(help).c_str());
@@ -871,24 +876,28 @@ void tool_list(WorkbenchState& state, const WorkbenchData& data) {
         if (!category || std::string_view(category) != info.category) {
             category = info.category;
             cyui::space(2);
-            std::string upper = tr(category);
-            for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            const auto upper = detail::upper_text(tr(category));
             cyui::overline(upper.c_str());
         }
         const bool enabled = available(data, tool);
         const cyui::ScopedDisabled disabled(!enabled);
         const auto row = (cyui::iconsAvailable() ? std::string(info.icon) + "   " : std::string()) + tr(info.label)
             + "###tool" + std::to_string(static_cast<int>(tool));
-        if (ImGui::Selectable(row.c_str(), state.tool == tool, ImGuiSelectableFlags_None)) state.tool = tool;
+        if (ImGui::Selectable(row.c_str(), state.plugin.empty() && state.tool == tool, ImGuiSelectableFlags_None)) {
+            state.tool = tool;
+            state.plugin.clear();
+        }
         if (!enabled) cyui::tooltip(tr("This tool is unavailable in this build.").c_str());
         else cyui::tooltip(tr(info.summary).c_str());
     }
+    detail::plugin_tool_rows(state, data, filter);
 }
 
 void inspector_analyze(WorkbenchState& state, const WorkbenchData& data, const AudioTrack& track, std::vector<Request>& requests) {
     if (!data.tools.empty() && !available(data, state.tool)) state.tool = data.tools.front();
     tool_list(state, data);
     cyui::space(6);
+    if (!state.plugin.empty() && detail::plugin_card(state, data, track, requests)) return;
     const auto& info = tool_info(state.tool);
     if (cyui::beginCard("##tool-card", nullptr, 0, cyui::Tone::neutral)) {
         cyui::heading(tr(info.label).c_str(), 3);
@@ -1117,7 +1126,9 @@ void signal_views(WorkbenchState& state, const WorkbenchData& data, const AudioT
         state.signal.waveform.selection = state.use_range && state.frames.end > state.frames.begin
             ? cyui::Range{state.frames.begin / rate, state.frames.end / rate} : cyui::Range{0, 0};
     }
-    const auto result = draw_signal("signal", state.signal, *data.signal, data.playhead, markers);
+    const auto tracks = detail::overlay_tracks(state, data);
+    const auto result = draw_signal("signal", state.signal, *data.signal, data.playhead, markers, tracks);
+    if (result.region) state.signal.regions.push_back(*result.region);
     if (result.seek) requests.emplace_back(Seek{track.stream_index, *result.seek});
     if (result.selection && result.selection->begin < result.selection->end) {
         state.frames = *result.selection;
@@ -1330,6 +1341,10 @@ void page_switcher(WorkbenchState& state, const WorkbenchData& data) {
 
 namespace detail {
 
+void tool_input_row(ToolInput input, const WorkbenchData& data, std::vector<Request>& requests, bool required) {
+    input_row(input, data, requests, required);
+}
+
 void focus_range(WorkbenchState& state, const WorkbenchData& data, FrameRange frames, std::vector<Request>& requests) {
     state.page = Page::signal;
     if (frames.end > frames.begin) {
@@ -1375,12 +1390,13 @@ std::optional<Request> playback_request(const WorkbenchState& state, const Workb
     if (state.channel.mode == ChannelMode::difference && state.channel.channel == state.channel.other_channel) return std::nullopt;
     AnalysisRequest request{band ? Tool::filtered_excerpt : Tool::signal_preview, track->stream_index, selection(state),
         state.channel, state.fourier, band ? std::optional{state.band} : std::nullopt};
-    return Request{Audition{request, state.listening}};
+    return Request{Audition{request, detail::resolved_listening(state, data)}};
 }
 
 std::optional<Request> analysis_request(const WorkbenchState& state, const WorkbenchData& data) {
     const auto* track = active_track(data);
     if (!track) return std::nullopt;
+    if (!state.plugin.empty()) return detail::plugin_request(state, data);
     const auto& info = tool_info(state.tool);
     if (!validate(state, data, *track, info).ok) return std::nullopt;
     return Request{build_request(state, *track, info)};

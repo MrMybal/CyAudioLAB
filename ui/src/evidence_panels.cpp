@@ -778,6 +778,8 @@ const AnalyzerVersion* analyzer_of(const CaseDocument& d, const ResultRef& ref) 
     case ResultKind::speech: return &d.speech_detections[ref.index].analyzer;
     case ResultKind::filtered_excerpt: return &d.filtered_excerpts[ref.index].analyzer;
     case ResultKind::excerpt: return d.excerpts[ref.index].derivation ? &d.excerpts[ref.index].derivation->analyzer : nullptr;
+    case ResultKind::plugin: return &d.plugin_analyses[ref.index].analyzer;
+    case ResultKind::processed_excerpt: return &d.processed_excerpts[ref.index].analyzer;
     case ResultKind::c2pa: return nullptr;
     }
     return nullptr;
@@ -791,7 +793,7 @@ void draw_result_detail(const CaseDocument& document, const ResultRef& ref, Deta
     const cyui::ScopedID scope(ref.id.c_str());
     const Detail d{document, ref, context, sample_rate_of(document, ref.source, ref.stream)};
     // Header: what, on which file, which range.
-    cyui::heading(tr(ref.title).c_str(), 2);
+    cyui::heading(detail::result_title(ref).c_str(), 2);
     if (!ref.summary.empty()) {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
@@ -851,6 +853,8 @@ void draw_result_detail(const CaseDocument& document, const ResultRef& ref, Deta
     case ResultKind::speech: speech_detail(d, document.speech_detections[ref.index]); break;
     case ResultKind::excerpt: excerpt_detail(document.excerpts[ref.index]); break;
     case ResultKind::filtered_excerpt: filtered_excerpt_detail(document.filtered_excerpts[ref.index]); break;
+    case ResultKind::plugin: plugin_result_detail(document, document.plugin_analyses[ref.index], context); break;
+    case ResultKind::processed_excerpt: processed_detail(document, document.processed_excerpts[ref.index], context); break;
     }
 }
 
@@ -901,7 +905,7 @@ void results_page(WorkbenchState& state, const WorkbenchData& data, std::vector<
         ImGui::TableHeadersRow();
         for (const auto& ref : results) {
             if (state.result_kind && static_cast<int>(ref.kind) != state.result_kind - 1) continue;
-            const auto title = tr(ref.title);
+            const auto title = detail::result_title(ref);
             if (!filter.matches(title, ref.summary + " " + ref.id)) continue;
             const bool is_selected = state.selected_result == ref.id;
             if (is_selected) selected = &ref;
@@ -1042,7 +1046,7 @@ void draw_results(const char* id, const CaseDocument& document) {
     const auto results = detail::collect_results(document);
     for (const auto& ref : results) {
         const cyui::ScopedID row(ref.id.c_str());
-        const auto title = tr(ref.title) + "  ·  " + ref.summary + "###result";
+        const auto title = detail::result_title(ref) + "  ·  " + ref.summary + "###result";
         if (!ImGui::CollapsingHeader(title.c_str())) continue;
         detail::draw_result_detail(document, ref, {});
         cyui::space(6);

@@ -2,6 +2,7 @@
 
 #include <cy_audio_lab_ui/workbench.hpp>
 
+#include <cctype>
 #include <functional>
 
 namespace cy::audio::ui::detail {
@@ -44,9 +45,9 @@ void status_badge(const char* english, cyui::Tone tone);
 
 enum class ResultKind {
     analysis, channel_stats, discontinuities, comparison, encoding, lsb, enf, dtmf, c2pa, speech,
-    excerpt, filtered_excerpt
+    excerpt, filtered_excerpt, plugin, processed_excerpt
 };
-inline constexpr int result_kind_count = 12;
+inline constexpr int result_kind_count = 14;
 [[nodiscard]] const char* result_kind_label(ResultKind kind) noexcept;
 
 struct ResultRef {
@@ -54,6 +55,7 @@ struct ResultRef {
     std::size_t index{};
     std::string id;
     const char* title{};   // English.
+    std::string title_text; // Plugin label, English, used instead of title when set.
     const char* icon{};
     std::string source;    // SHA-256 of the analysed source.
     int stream{};
@@ -76,6 +78,39 @@ struct DetailContext {
     std::vector<Request>* requests{};
 };
 void draw_result_detail(const CaseDocument& document, const ResultRef& result, DetailContext context);
+
+// Plugins (plugins_ui.cpp).
+void tool_input_row(ToolInput input, const WorkbenchData& data, std::vector<Request>& requests, bool required);
+[[nodiscard]] std::string plugin_text(std::string_view english);
+void plugin_tool_rows(WorkbenchState& state, const WorkbenchData& data, const cyui::TextFilter& filter);
+// Draws the card of the selected analysis plugin. Returns false when no plugin is selected.
+bool plugin_card(WorkbenchState& state, const WorkbenchData& data, const AudioTrack& track, std::vector<Request>& requests);
+[[nodiscard]] std::optional<Request> plugin_request(const WorkbenchState& state, const WorkbenchData& data);
+// Listening options with the enabled chain steps, completed with the band, regions and noise sample.
+[[nodiscard]] ListeningOptions resolved_listening(const WorkbenchState& state, const WorkbenchData& data);
+void processing_chain(WorkbenchState& state, const WorkbenchData& data, const AudioTrack& track, std::vector<Request>& requests);
+void region_section(WorkbenchState& state, const WorkbenchData& data, const AudioTrack& track, std::vector<Request>& requests);
+[[nodiscard]] std::vector<TrackOverlay> overlay_tracks(const WorkbenchState& state, const WorkbenchData& data);
+void plugin_result_detail(const CaseDocument& document, const RecordedPluginAnalysis& record, DetailContext context);
+void processed_detail(const CaseDocument& document, const RecordedProcessedExcerpt& record, DetailContext context);
+[[nodiscard]] inline std::string result_title(const ResultRef& ref) {
+    return ref.title_text.empty() ? tr(ref.title) : plugin_text(ref.title_text);
+}
+
+// Upper case for overlines, including the Latin-1 accented letters of UTF-8 text (é → É).
+[[nodiscard]] inline std::string upper_text(std::string value) {
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        const auto c = static_cast<unsigned char>(value[i]);
+        if (c == 0xC3 && i + 1 < value.size()) {
+            const auto next = static_cast<unsigned char>(value[i + 1]);
+            if (next >= 0xA0 && next <= 0xBE && next != 0xB7) value[i + 1] = static_cast<char>(next - 0x20);
+            ++i;
+        } else if (c < 0x80) {
+            value[i] = static_cast<char>(std::toupper(c));
+        }
+    }
+    return value;
+}
 
 // Pages implemented in separate files.
 void results_page(WorkbenchState& state, const WorkbenchData& data, std::vector<Request>& requests);

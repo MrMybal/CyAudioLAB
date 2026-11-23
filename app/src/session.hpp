@@ -25,6 +25,7 @@ struct AnalysisInputs {
     std::filesystem::path comparison;
     std::filesystem::path enf_reference;
     std::filesystem::path c2pa_sidecar;
+    std::filesystem::path plugin_reference; // Recording used by plugins that need another recording.
 };
 
 struct Playback {
@@ -54,8 +55,16 @@ void delete_annotation(Session& session, std::string_view id);
 // Replaces the detailed display with a range of the active track without recording anything in the case.
 void load_view(Session& session, const ui::AnalysisRequest& request);
 void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs& inputs, const ModelStore& models);
+// The processing chain of the listening options needs the plugin registry; reference_recording supplies the
+// steps that use another recording.
 Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from = {},
-    const ui::ListeningOptions& listening = {});
+    const ui::ListeningOptions& listening = {}, const PluginRegistry* plugins = nullptr,
+    const std::filesystem::path& reference_recording = {});
+// Runs an analysis plugin on the active track and records its result.
+void analyze_plugin(Session& session, const ui::PluginAnalysis& request, const AnalysisInputs& inputs, const PluginRegistry& plugins);
+// Runs a processing chain on the selection and records the mono WAV it produces.
+void export_processed(Session& session, const ui::ExportProcessed& request, const AnalysisInputs& inputs,
+    const PluginRegistry& plugins);
 // Replaces the title, case information and report settings, and logs the change.
 void update_case(Session& session, std::string title, CaseInformation information, ReportSettings report);
 

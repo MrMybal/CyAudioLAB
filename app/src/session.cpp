@@ -36,6 +36,7 @@ void protect_output(const Session& session, const fs::path& file, bool manifest 
     for (const auto& source : session.document.sources) check(source.path);
     for (const auto& excerpt : session.document.excerpts) check(excerpt.relative_path);
     for (const auto& excerpt : session.document.filtered_excerpts) check(excerpt.relative_path);
+    for (const auto& excerpt : session.document.processed_excerpts) check(excerpt.relative_path);
     for (const auto& verification : session.document.c2pa_verifications) {
         if (verification.sidecar) check(verification.sidecar->relative_path);
     }
@@ -70,14 +71,20 @@ struct MonoAudio {
     DecodeResult decode;
 };
 
+// Reads frames [first, limit) of a track: the selected channel or mix, or every channel when all_channels is set.
 MonoAudio read_mono(const fs::path& path, int stream, ChannelSelection channel,
-    std::uint64_t first, std::optional<std::uint64_t> limit) {
+    std::uint64_t first, std::optional<std::uint64_t> limit, bool all_channels = false) {
     AudioBuffer audio{{}, 0, 1};
     const auto collect = [&](const AudioBlock& block) {
         const auto end = block.first_frame + block.audio.frame_count();
         if (end <= first) return true;
         const auto offset = static_cast<std::size_t>(std::max(first, block.first_frame) - block.first_frame);
         const auto samples = block.audio.interleaved.subspan(offset * static_cast<std::size_t>(block.audio.channels));
+        if (all_channels) {
+            audio.channels = block.audio.channels;
+            audio.interleaved.insert(audio.interleaved.end(), samples.begin(), samples.end());
+            return true;
+        }
         const auto mono = select_audio({samples, block.audio.sample_rate, block.audio.channels}, {{}, channel});
         audio.interleaved.insert(audio.interleaved.end(), mono.interleaved.begin(), mono.interleaved.end());
         return true;
@@ -286,6 +293,7 @@ void save_project(Session& session, const fs::path& manifest) {
         try {
             for (auto& excerpt : document.excerpts) move_asset(excerpt.relative_path, excerpt.sha256);
             for (auto& excerpt : document.filtered_excerpts) move_asset(excerpt.relative_path, excerpt.sha256);
+            for (auto& excerpt : document.processed_excerpts) move_asset(excerpt.relative_path, excerpt.sha256);
             for (auto& verification : document.c2pa_verifications) {
                 if (verification.sidecar) move_asset(verification.sidecar->relative_path, verification.sidecar->sha256);
             }
@@ -514,7 +522,8 @@ void update_case(Session& session, std::string title, CaseInformation informatio
 }
 
 Playback audition(const Session& session, const ui::AnalysisRequest& selection, std::optional<std::uint64_t> from,
-    const ui::ListeningOptions& listening) {
+    const ui::ListeningOptions& listening, const PluginRegistry* plugins, const fs::path& reference_recording) {
+    static constexpr std::string_view recording_reference = "reference-recording";
     auto source = current_source(session);
     source.path = session.directory / source.path;
     if (!verify_source(source)) throw Error(ErrorCode::integrity, "Audio source failed SHA-256 verification");
@@ -524,9 +533,110 @@ Playback audition(const Session& session, const ui::AnalysisRequest& selection, 
     const auto ten_minutes = static_cast<std::uint64_t>(track ? std::max(track->sample_rate, 1) : 48000) * 600;
     auto result = read_mono(source.path, selection.stream_index, selection.channel, start,
         selection.frames ? selection.frames->end : start + ten_minutes);
+    const auto end = selection.frames ? selection.frames->end : start + ten_minutes;
+    std::vector<PluginRun> chain;
+    for (const auto& step : listening.chain) {
+        if (step.enabled) chain.push_back(step.run);
+    }
+    if (plugins && !chain.empty()) {
+        const auto* first = plugins->find(chain.front().plugin_id);
+        if (first && first->plugin->descriptor().multichannel) {
+            result = read_mono(source.path, selection.stream_index, selection.channel, start, end, true);
+        }
+        for (auto& run : chain) {
+            const auto* entry = plugins->find(run.plugin_id);
+            if (entry && entry->plugin->descriptor().reference == PluginReferenceKind::recording && !run.reference
+                && !reference_recording.empty()) {
+                run.reference = PluginReference{std::string(recording_reference), 0, {}, {ChannelMode::average}};
+            }
+        }
+        std::vector<AudioBuffer> references;
+        references.reserve(chain.size());
+        const auto reader = [&](const PluginReference& reference) -> std::optional<PluginAudio> {
+            if (reference.source_sha256 == recording_reference) {
+                // Thirty minutes at most: enough to align a listening passage with a broadcast or a song.
+                auto decoded = decode(reference_recording, {{}, static_cast<std::uint64_t>(30 * 60 * 192000)});
+                references.push_back(select_audio(decoded.audio.view(), {{}, {ChannelMode::average}}));
+                return PluginAudio{references.back().view(), 0, decoded.audio.channels};
+            }
+            const auto other = std::ranges::find(session.document.sources, reference.source_sha256, &SourceFile::sha256);
+            if (other == session.document.sources.end()) return std::nullopt;
+            const auto path = session.directory / other->path;
+            const auto frames = reference.frames.value_or(FrameRange{0, std::numeric_limits<std::uint64_t>::max()});
+            auto audio = read_mono(path, reference.stream_index, reference.channel, frames.begin,
+                reference.frames ? std::optional{frames.end} : std::nullopt);
+            references.push_back(std::move(audio.buffer));
+            return PluginAudio{references.back().view(), frames.begin, audio.decode.track.channels};
+        };
+        PluginContext context;
+        result.buffer = apply_processing(*plugins, {result.buffer.view(), start, result.decode.track.channels}, chain, context, reader);
+    } else if (result.buffer.channels > 1) {
+        result.buffer = select_audio(result.buffer.view(), {{}, selection.channel});
+    }
     if (selection.band) result.buffer = listen_band(result.buffer.view(), *selection.band);
     enhance(result.buffer, listening);
     return {std::move(result.buffer), start};
+}
+
+namespace {
+
+// Registers the reference recording of the plugin inputs as a case source.
+std::optional<PluginReference> recording_reference_of(Session& session, const AnalysisInputs& inputs, bool required) {
+    if (inputs.plugin_reference.empty()) {
+        if (required) throw Error(ErrorCode::invalid_argument, "Choose the reference recording");
+        return std::nullopt;
+    }
+    const auto index = add_source(session, inputs.plugin_reference);
+    const auto& source = session.document.sources[index];
+    return PluginReference{source.sha256, source.media.audio_tracks.front().stream_index, std::nullopt, {ChannelMode::average}};
+}
+
+} // namespace
+
+void analyze_plugin(Session& session, const ui::PluginAnalysis& request, const AnalysisInputs& inputs, const PluginRegistry& plugins) {
+    const auto source = current_source(session);
+    const auto& selection = request.selection;
+    if (selection.stream_index != session.stream) throw Error(ErrorCode::invalid_argument, "The active audio stream changed");
+    const auto* entry = plugins.find(request.run.plugin_id);
+    if (!entry) throw Error(ErrorCode::unsupported, "The plugin is not installed: " + request.run.plugin_id);
+    const auto& descriptor = entry->plugin->descriptor();
+    auto run = request.run;
+    if (request.reference_recording) run.reference = recording_reference_of(session, inputs, descriptor.requires_reference);
+    FrameRange frames{0, 0};
+    if (descriptor.scope != PluginScope::file) frames = selection.frames ? *selection.frames : FrameRange{0, count_frames(session).value()};
+    const AnalysisSlice slice{source.sha256, selection.stream_index, frames, selection.channel};
+    const auto id = unique_id();
+    session.document.plugin_analyses.push_back(record_case_plugin_analysis(session.document, session.directory, plugins, slice, run, id));
+    record(session, source.sha256, "plugin-analysis", {{"id", id}, {"plugin", descriptor.id}, {"plugin_version", descriptor.version},
+        {"tool_name", descriptor.label}, {"stream", std::to_string(selection.stream_index)}});
+}
+
+void export_processed(Session& session, const ui::ExportProcessed& request, const AnalysisInputs& inputs,
+    const PluginRegistry& plugins) {
+    const auto source = current_source(session);
+    const auto& selection = request.selection;
+    if (selection.stream_index != session.stream) throw Error(ErrorCode::invalid_argument, "The active audio stream changed");
+    if (!selection.frames || selection.frames->begin >= selection.frames->end) {
+        throw Error(ErrorCode::invalid_argument, "Select the passage to process");
+    }
+    auto chain = request.chain;
+    std::optional<PluginReference> recording;
+    std::string names;
+    for (auto& run : chain) {
+        const auto* entry = plugins.find(run.plugin_id);
+        if (!entry) throw Error(ErrorCode::unsupported, "The plugin is not installed: " + run.plugin_id);
+        const auto& descriptor = entry->plugin->descriptor();
+        if (descriptor.reference == PluginReferenceKind::recording && !run.reference) {
+            if (!recording) recording = recording_reference_of(session, inputs, descriptor.requires_reference);
+            run.reference = recording;
+        }
+        names += (names.empty() ? "" : ", ") + descriptor.label;
+    }
+    const AnalysisSlice slice{source.sha256, selection.stream_index, *selection.frames, selection.channel};
+    const auto id = unique_id();
+    session.document.processed_excerpts.push_back(record_case_processed_excerpt(session.document, session.directory, plugins, slice,
+        chain, new_asset(session, "processed", ".wav"), id));
+    record(session, source.sha256, "processed-excerpt", {{"id", id}, {"chain", names}, {"stream", std::to_string(selection.stream_index)}});
 }
 
 } // namespace cy::audio::desktop

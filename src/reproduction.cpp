@@ -71,6 +71,11 @@ void protect_case_files(const fs::path& output, const CaseDocument& document, co
             throw Error(ErrorCode::integrity, "Output would overwrite a recorded filtered excerpt");
         }
     }
+    for (const auto& excerpt : document.processed_excerpts) {
+        if (same_file(output, path_under(directory, excerpt.relative_path))) {
+            throw Error(ErrorCode::integrity, "Output would overwrite a recorded processed excerpt");
+        }
+    }
     for (const auto& verification : document.c2pa_verifications) {
         if (verification.sidecar && same_file(output, path_under(directory, verification.sidecar->relative_path))) {
             throw Error(ErrorCode::integrity, "Output would overwrite a recorded C2PA sidecar");
@@ -1014,6 +1019,362 @@ FilteredExcerptReplayResult replay_case_filtered_excerpt(const CaseDocument& doc
     return replay_filtered_excerpt(document, directory, id, input, nullptr);
 }
 
+namespace {
+
+// Progress and cancellation of the active operation, for plugins.
+class CasePluginContext final : public PluginContext {
+public:
+    explicit CasePluginContext(bool report_progress) {
+        if (report_progress) counter_.emplace(OperationStage::analyzing, OperationUnit::items, 1000, 10);
+    }
+    [[nodiscard]] bool cancelled() const override { return detail::operation_stop_requested(); }
+    void progress(double fraction) override {
+        if (counter_) counter_->update(static_cast<std::uint64_t>(std::clamp(fraction, 0.0, 1.0) * 1000));
+        else detail::check_operation_cancelled();
+    }
+
+private:
+    std::optional<detail::OperationCounter> counter_;
+};
+
+AnalyzerVersion current_plugin_version(const PluginDescriptor& descriptor) {
+    return {"plugin:" + descriptor.id, 1, CYAUDIOLAB_VERSION, ffmpeg_version()};
+}
+
+AnalyzerVersion current_processed_excerpt_version() {
+    return {"processed_excerpt", 1, CYAUDIOLAB_VERSION, ffmpeg_version()};
+}
+
+const PluginEntry& installed_plugin(const PluginRegistry& plugins, std::string_view id, std::string_view version,
+    const std::optional<std::string>& library_sha256) {
+    const auto* entry = plugins.find(id);
+    if (!entry) throw Error(ErrorCode::unsupported, "Plugin " + std::string(id) + " is not installed");
+    const auto& installed = entry->plugin->descriptor().version;
+    if (installed != version) {
+        throw Error(ErrorCode::unsupported, "Plugin " + std::string(id) + " version " + installed + " is installed; the case used version "
+            + std::string(version));
+    }
+    if (library_sha256 && entry->origin.sha256 != *library_sha256) {
+        throw Error(ErrorCode::unsupported, "The installed library of plugin " + std::string(id) + " differs from the recorded one");
+    }
+    return *entry;
+}
+
+struct TrackAudio {
+    AudioBuffer audio;
+    int source_channels{};
+};
+
+// Reads a range, or the whole track when frames is empty. An empty channel keeps every channel.
+TrackAudio read_track_audio(const SourceFile& registered_source, const fs::path& directory, int stream_index,
+    std::optional<FrameRange> frames, std::optional<ChannelSelection> channel) {
+    TrackAudio result{{{}, 0, 1}, 0};
+    const OperationControl block_control{detail::operation_stop_token(), {}};
+    const auto append = [&](AudioView block) {
+        const detail::OperationScope scope(block_control);
+        if (channel) {
+            const auto selected = select_audio(block, {{}, *channel});
+            result.audio.interleaved.insert(result.audio.interleaved.end(), selected.interleaved.begin(), selected.interleaved.end());
+        } else {
+            result.audio.channels = block.channels;
+            result.audio.interleaved.insert(result.audio.interleaved.end(), block.interleaved.begin(), block.interleaved.end());
+        }
+    };
+    if (frames) {
+        const auto decoded = decode_case_range(registered_source, directory, stream_index, *frames, append);
+        result.audio.sample_rate = decoded.track.sample_rate;
+        result.source_channels = decoded.track.channels;
+        if (!channel) result.audio.channels = decoded.track.channels;
+        return result;
+    }
+    if (stream_index < 0) throw Error(ErrorCode::invalid_argument, "Plugin input requires a track");
+    auto source = registered_source;
+    source.path = directory / source.path;
+    const auto before = verify_input_source(source);
+    const auto decoded = decode_blocks(source.path, [&](const AudioBlock& block) {
+        append(block.audio);
+        return true;
+    }, {stream_index, {}});
+    check_input_source_time(source.path, before);
+    if (decoded.frames_decoded == 0) throw Error(ErrorCode::invalid_argument, "The plugin input track is empty");
+    result.audio.sample_rate = decoded.track.sample_rate;
+    result.source_channels = decoded.track.channels;
+    if (!channel) result.audio.channels = decoded.track.channels;
+    return result;
+}
+
+std::optional<TrackAudio> read_plugin_reference(const CaseDocument& document, const fs::path& directory,
+    const std::optional<PluginReference>& reference) {
+    if (!reference) return {};
+    const auto& source = find_source(document, reference->source_sha256);
+    return read_track_audio(source, directory, reference->stream_index, reference->frames, reference->channel);
+}
+
+struct PluginRunOutput {
+    PluginResult result;
+    AnalysisSlice slice;
+    PluginParameters parameters;
+};
+
+PluginRunOutput run_case_plugin(const CaseDocument& document, const fs::path& directory, const PluginEntry& entry,
+    const AnalysisSlice& slice, const PluginRun& run, bool report_progress) {
+    const auto& descriptor = entry.plugin->descriptor();
+    if (descriptor.kind != PluginKind::analyzer) throw Error(ErrorCode::invalid_argument, descriptor.label + " is not an analysis");
+    if (descriptor.requires_band && !run.band) throw Error(ErrorCode::invalid_argument, descriptor.label + " needs a frequency band");
+    if (descriptor.requires_regions && run.regions.empty()) {
+        throw Error(ErrorCode::invalid_argument, descriptor.label + " needs a region drawn on the spectrogram");
+    }
+    if (descriptor.requires_reference && !run.reference) {
+        throw Error(ErrorCode::invalid_argument, descriptor.label + " needs " + (descriptor.reference_label.empty()
+            ? std::string("a reference") : descriptor.reference_label));
+    }
+    PluginRunOutput output{{}, slice, resolve_parameters(descriptor, run.parameters)};
+    const auto& source = find_source(document, slice.source_sha256);
+    const auto track = std::ranges::find(source.media.audio_tracks, slice.stream_index, &AudioTrack::stream_index);
+    PluginRequest request;
+    request.parameters = output.parameters;
+    request.band = descriptor.uses_band ? run.band : std::nullopt;
+    if (descriptor.uses_regions) request.regions = run.regions;
+    const auto channel = descriptor.multichannel ? std::nullopt : std::optional{slice.channel};
+    TrackAudio input{{{}, track != source.media.audio_tracks.end() ? track->sample_rate : 0, 1},
+        track != source.media.audio_tracks.end() ? track->channels : 0};
+    std::optional<fs::file_time_type> file_time;
+    switch (descriptor.scope) {
+    case PluginScope::file: {
+        auto located = source;
+        located.path = directory / source.path;
+        file_time = verify_input_source(located);
+        request.file = located.path;
+        output.slice.frames = {};
+        break;
+    }
+    case PluginScope::whole_track:
+        input = read_track_audio(source, directory, slice.stream_index, {}, channel);
+        output.slice.frames = {0, input.audio.view().frame_count()};
+        break;
+    case PluginScope::selection:
+        input = read_track_audio(source, directory, slice.stream_index, slice.frames, channel);
+        break;
+    }
+    request.input = {input.audio.view(), output.slice.frames.begin, input.source_channels};
+    const auto reference = descriptor.reference != PluginReferenceKind::none
+        ? read_plugin_reference(document, directory, run.reference) : std::nullopt;
+    if (reference) {
+        request.reference = PluginAudio{reference->audio.view(),
+            run.reference->frames ? run.reference->frames->begin : 0, reference->source_channels};
+    }
+    CasePluginContext context(report_progress);
+    output.result = entry.plugin->analyze(request, context);
+    if (file_time) check_input_source_time(request.file, *file_time);
+    return output;
+}
+
+void compare_number(MeasurementComparison& comparison, std::string_view field, double recorded, double replayed, double tolerance) {
+    if (!std::isfinite(recorded) || !std::isfinite(replayed)) {
+        comparison.exact(field, std::isfinite(recorded), std::isfinite(replayed));
+        return;
+    }
+    if (tolerance > 0) comparison.approximate(field, recorded, replayed, tolerance, 0);
+    else comparison.approximate(field, recorded, replayed, 1e-12, 1e-6);
+}
+
+void compare_plugin_result(MeasurementComparison& comparison, const PluginResult& saved, const PluginResult& actual) {
+    comparison.exact("summary", saved.summary, actual.summary);
+    comparison.sequence("metrics", saved.metrics, actual.metrics, [](MeasurementComparison& item, const PluginMetric& a, const PluginMetric& b) {
+        item.exact("id", a.id, b.id);
+        compare_number(item, "value", a.value, b.value, a.tolerance);
+    });
+    const auto frame_tolerance = saved.event_frame_tolerance;
+    const auto frames = [frame_tolerance](MeasurementComparison& item, std::string_view field, const FrameRange& a, const FrameRange& b) {
+        const auto distance = [](std::uint64_t x, std::uint64_t y) { return x > y ? x - y : y - x; };
+        if (distance(a.begin, b.begin) > frame_tolerance || distance(a.end, b.end) > frame_tolerance) {
+            item.section(field, [&] {
+                item.exact("begin", a.begin, b.begin);
+                item.exact("end", a.end, b.end);
+            });
+        }
+    };
+    comparison.sequence("events", saved.events, actual.events, [&](MeasurementComparison& item, const PluginEvent& a, const PluginEvent& b) {
+        item.exact("kind", a.kind, b.kind);
+        frames(item, "frames", a.frames, b.frames);
+        item.exact("related_present", a.related.has_value(), b.related.has_value());
+        if (a.related && b.related) frames(item, "related", *a.related, *b.related);
+        compare_number(item, "score", a.score, b.score, 0);
+    });
+    comparison.sequence("series", saved.series, actual.series, [](MeasurementComparison& item, const PluginSeries& a, const PluginSeries& b) {
+        item.exact("id", a.id, b.id);
+        item.exact("points", a.y.size(), b.y.size());
+        const auto length = std::min({a.x.size(), b.x.size(), a.y.size(), b.y.size()});
+        std::size_t reported = 0;
+        for (std::size_t i = 0; i < length && reported < 8; ++i) {
+            if (i % 16384 == 0) detail::check_operation_cancelled();
+            MeasurementComparison probe(nullptr);
+            compare_number(probe, "x", a.x[i], b.x[i], 0);
+            compare_number(probe, "y", a.y[i], b.y[i], a.tolerance);
+            if (!probe.matches()) {
+                item.section("point " + std::to_string(i), [&] {
+                    compare_number(item, "x", a.x[i], b.x[i], 0);
+                    compare_number(item, "y", a.y[i], b.y[i], a.tolerance);
+                });
+                ++reported;
+            }
+        }
+    });
+    comparison.sequence("tables", saved.tables, actual.tables, [](MeasurementComparison& item, const PluginTable& a, const PluginTable& b) {
+        item.exact("id", a.id, b.id);
+        item.exact("rows", a.rows.size(), b.rows.size());
+        item.exact("content", a.rows == b.rows && a.columns == b.columns, true);
+    });
+    comparison.exact("notes", saved.notes == actual.notes, true);
+}
+
+PluginReplayResult replay_plugin(const CaseDocument& document, const fs::path& directory, const PluginRegistry& plugins,
+    std::string_view id, MeasurementDifferences* differences) {
+    const auto record = std::ranges::find(document.plugin_analyses, id, &RecordedPluginAnalysis::id);
+    if (record == document.plugin_analyses.end()) throw Error(ErrorCode::invalid_argument, "Unknown recorded plugin analysis");
+    const auto& entry = installed_plugin(plugins, record->plugin_id, record->plugin_version, record->plugin_sha256);
+    const PluginRun run{record->plugin_id, record->parameters, record->band, record->regions, record->reference};
+    auto output = run_case_plugin(document, directory, entry, record->slice, run, false);
+    MeasurementComparison comparison(differences);
+    comparison.exact("frames.begin", record->slice.frames.begin, output.slice.frames.begin);
+    comparison.exact("frames.end", record->slice.frames.end, output.slice.frames.end);
+    comparison.section("result", [&] { compare_plugin_result(comparison, record->result, output.result); });
+    return {std::move(output.result), comparison.matches()};
+}
+
+struct ChainOutput {
+    AudioBuffer audio;
+    std::vector<ProcessingStep> steps;
+};
+
+ChainOutput run_case_chain(const CaseDocument& document, const fs::path& directory, const PluginRegistry& plugins,
+    const AnalysisSlice& slice, std::span<const PluginRun> chain, std::span<const ProcessingStep> recorded = {}) {
+    if (chain.empty()) throw Error(ErrorCode::invalid_argument, "A processed excerpt needs at least one processing step");
+    ChainOutput output;
+    for (std::size_t index = 0; index < chain.size(); ++index) {
+        const auto& run = chain[index];
+        const PluginEntry* entry = nullptr;
+        if (!recorded.empty()) {
+            entry = &installed_plugin(plugins, recorded[index].plugin_id, recorded[index].plugin_version, recorded[index].plugin_sha256);
+        } else {
+            entry = plugins.find(run.plugin_id);
+            if (!entry) throw Error(ErrorCode::unsupported, "Plugin " + run.plugin_id + " is not installed");
+        }
+        const auto& descriptor = entry->plugin->descriptor();
+        if (descriptor.kind != PluginKind::processor) throw Error(ErrorCode::invalid_argument, descriptor.label + " is not a processor");
+        output.steps.push_back({descriptor.id, descriptor.label, descriptor.version, entry->origin.builtin ? std::nullopt : std::optional{entry->origin.sha256},
+            resolve_parameters(descriptor, run.parameters), descriptor.uses_band ? run.band : std::nullopt,
+            descriptor.uses_regions ? run.regions : std::vector<TimeFrequencyRegion>{},
+            descriptor.reference != PluginReferenceKind::none ? run.reference : std::nullopt});
+    }
+    const auto* first = plugins.find(chain.front().plugin_id);
+    const bool all_channels = first && first->plugin->descriptor().multichannel;
+    const auto& source = find_source(document, slice.source_sha256);
+    const auto input = read_track_audio(source, directory, slice.stream_index, slice.frames,
+        all_channels ? std::nullopt : std::optional{slice.channel});
+    std::vector<TrackAudio> references;
+    references.reserve(chain.size());
+    const auto reader = [&](const PluginReference& reference) -> std::optional<PluginAudio> {
+        auto audio = read_plugin_reference(document, directory, reference);
+        if (!audio) return {};
+        references.push_back(std::move(*audio));
+        return PluginAudio{references.back().audio.view(), reference.frames ? reference.frames->begin : 0, references.back().source_channels};
+    };
+    std::vector<PluginRun> resolved;
+    for (const auto& step : output.steps) resolved.push_back({step.plugin_id, step.parameters, step.band, step.regions, step.reference});
+    CasePluginContext context(recorded.empty());
+    output.audio = apply_processing(plugins, {input.audio.view(), slice.frames.begin, input.source_channels}, resolved, context, reader);
+    return output;
+}
+
+ProcessedExcerptReplayResult replay_processed_excerpt(const CaseDocument& document, const fs::path& directory,
+    const PluginRegistry& plugins, std::string_view id, MeasurementDifferences* differences) {
+    const auto record = std::ranges::find(document.processed_excerpts, id, &RecordedProcessedExcerpt::id);
+    if (record == document.processed_excerpts.end()) throw Error(ErrorCode::invalid_argument, "Unknown processed excerpt");
+    std::vector<PluginRun> chain;
+    for (const auto& step : record->chain) chain.push_back({step.plugin_id, step.parameters, step.band, step.regions, step.reference});
+    auto output = run_case_chain(document, directory, plugins, record->slice, chain, record->chain);
+    const auto path = path_under(directory, record->relative_path);
+    if (sha256(path) != record->sha256) throw Error(ErrorCode::integrity, "The processed excerpt file failed its SHA-256 check");
+    const auto saved = decode(path, {{}, record->frames + 1});
+    MeasurementComparison comparison(differences);
+    comparison.exact("sample_rate", record->sample_rate, output.audio.sample_rate);
+    comparison.exact("frames", saved.audio.view().frame_count(), output.audio.view().frame_count());
+    double largest = 0;
+    if (saved.audio.channels == 1 && saved.audio.interleaved.size() == output.audio.interleaved.size()) {
+        for (std::size_t i = 0; i < saved.audio.interleaved.size(); ++i) {
+            if (i % 65536 == 0) detail::check_operation_cancelled();
+            largest = std::max(largest, static_cast<double>(std::abs(saved.audio.interleaved[i] - output.audio.interleaved[i])));
+        }
+        comparison.approximate("max_sample_difference", 0.0, largest, 1e-5, 0);
+    } else {
+        comparison.exact("channels", 1, saved.audio.channels);
+    }
+    return {std::move(output.audio), comparison.matches(), largest};
+}
+
+} // namespace
+
+RecordedPluginAnalysis record_case_plugin_analysis(const CaseDocument& document, const fs::path& directory,
+    const PluginRegistry& plugins, const AnalysisSlice& slice, const PluginRun& run, std::string id) {
+    if (id.empty() || std::ranges::find(document.plugin_analyses, id, &RecordedPluginAnalysis::id) != document.plugin_analyses.end()) {
+        throw Error(ErrorCode::invalid_argument, "Invalid or duplicate plugin analysis id");
+    }
+    const auto* entry = plugins.find(run.plugin_id);
+    if (!entry) throw Error(ErrorCode::unsupported, "Plugin " + run.plugin_id + " is not installed");
+    const auto& descriptor = entry->plugin->descriptor();
+    auto output = run_case_plugin(document, directory, *entry, slice, run, true);
+    RecordedPluginAnalysis record;
+    record.id = std::move(id);
+    record.plugin_id = descriptor.id;
+    record.plugin_label = descriptor.label;
+    record.plugin_version = descriptor.version;
+    if (!entry->origin.builtin) record.plugin_sha256 = entry->origin.sha256;
+    record.slice = output.slice;
+    record.band = descriptor.uses_band ? run.band : std::nullopt;
+    if (descriptor.uses_regions) record.regions = run.regions;
+    if (descriptor.reference != PluginReferenceKind::none) record.reference = run.reference;
+    record.parameters = std::move(output.parameters);
+    record.analyzer = current_plugin_version(descriptor);
+    record.result = std::move(output.result);
+    return record;
+}
+
+PluginReplayResult replay_case_plugin_analysis(const CaseDocument& document, const fs::path& directory,
+    const PluginRegistry& plugins, std::string_view id) {
+    return replay_plugin(document, directory, plugins, id, nullptr);
+}
+
+RecordedProcessedExcerpt record_case_processed_excerpt(const CaseDocument& document, const fs::path& directory,
+    const PluginRegistry& plugins, const AnalysisSlice& slice, std::span<const PluginRun> chain, const fs::path& relative_path,
+    std::string id) {
+    if (id.empty() || std::ranges::find(document.processed_excerpts, id, &RecordedProcessedExcerpt::id) != document.processed_excerpts.end()) {
+        throw Error(ErrorCode::invalid_argument, "Invalid or duplicate processed excerpt id");
+    }
+    if (slice.frames.begin >= slice.frames.end) throw Error(ErrorCode::invalid_argument, "A processed excerpt needs a frame range");
+    const auto target = new_excerpt_destination(document, directory, relative_path);
+    auto output = run_case_chain(document, directory, plugins, slice, chain);
+    const StagedFile stage(target);
+    write_excerpt(stage.path(), output.audio.view());
+    RecordedProcessedExcerpt record;
+    record.id = std::move(id);
+    record.slice = slice;
+    record.chain = std::move(output.steps);
+    record.analyzer = current_processed_excerpt_version();
+    record.relative_path = relative_path.lexically_normal();
+    record.sha256 = sha256(stage.path());
+    record.byte_size = fs::file_size(stage.path());
+    record.sample_rate = output.audio.sample_rate;
+    record.frames = output.audio.view().frame_count();
+    stage.publish_new(target);
+    return record;
+}
+
+ProcessedExcerptReplayResult replay_case_processed_excerpt(const CaseDocument& document, const fs::path& directory,
+    const PluginRegistry& plugins, std::string_view id) {
+    return replay_processed_excerpt(document, directory, plugins, id, nullptr);
+}
+
 RecordedChannelStats record_case_channel_stats(const CaseDocument& document, const fs::path& directory,
     std::string_view source_sha256, int stream_index, FrameRange frames, std::string id, const StatsSettings& settings) {
     if (id.empty() || std::ranges::find(document.channel_stats, id, &RecordedChannelStats::id) != document.channel_stats.end()) {
@@ -1361,12 +1722,15 @@ CaseFileVerification check_replay_file(CaseFileKind kind, std::string_view id, c
     return result;
 }
 
-CaseReplayReport replay_validated_case(const CaseDocument& document, const fs::path& directory, const ModelStore* model_store) {
+CaseReplayReport replay_validated_case(const CaseDocument& document, const fs::path& directory, const ModelStore* model_store,
+    const PluginRegistry* plugins) {
     CaseReplayReport report;
     std::set<std::string_view> sources;
     std::set<std::string_view> excerpts;
     std::set<std::string_view> sidecars;
+    std::set<std::string_view> processed;
     const auto file_count = document.sources.size() + document.excerpts.size() + document.filtered_excerpts.size()
+        + document.processed_excerpts.size()
         + std::ranges::count_if(document.c2pa_verifications, [](const auto& record) { return record.sidecar.has_value(); });
     detail::OperationCounter file_progress(OperationStage::verifying_files, OperationUnit::items, file_count);
     const auto verify = [&](CaseFileKind kind, std::string_view id, const fs::path& path,
@@ -1383,6 +1747,11 @@ CaseReplayReport replay_validated_case(const CaseDocument& document, const fs::p
     }
     for (const auto& excerpt : document.filtered_excerpts) {
         verify(CaseFileKind::filtered_excerpt, excerpt.id, excerpt.relative_path, excerpt.sha256);
+    }
+    for (const auto& excerpt : document.processed_excerpts) {
+        if (verify(CaseFileKind::processed_excerpt, excerpt.id, excerpt.relative_path, excerpt.sha256, excerpt.byte_size)) {
+            processed.insert(excerpt.id);
+        }
     }
     for (const auto& record : document.c2pa_verifications) {
         if (record.sidecar && verify(CaseFileKind::c2pa_sidecar, record.id, record.sidecar->relative_path, record.sidecar->sha256)) {
@@ -1402,7 +1771,8 @@ CaseReplayReport replay_validated_case(const CaseDocument& document, const fs::p
     const auto analysis_count = document.excerpts.size() + document.analyses.size() + document.filtered_excerpts.size()
         + document.speech_detections.size() + document.discontinuity_inspections.size() + document.lsb_inspections.size()
         + document.channel_stats.size() + document.enf_analyses.size() + document.dtmf_analyses.size()
-        + document.comparisons.size() + document.encoding_inspections.size() + document.c2pa_verifications.size();
+        + document.comparisons.size() + document.encoding_inspections.size() + document.c2pa_verifications.size()
+        + document.plugin_analyses.size() + document.processed_excerpts.size();
     detail::OperationCounter analysis_progress(OperationStage::replaying_analyses, OperationUnit::items, analysis_count);
     const auto run = [&](std::string_view id, std::string_view analyzer, std::optional<ReplayInput> input, const auto& replay) {
         auto& result = report.analyses.emplace_back(std::string(id), std::string(analyzer), input, CaseReplayStatus::blocked,
@@ -1482,6 +1852,24 @@ CaseReplayReport replay_validated_case(const CaseDocument& document, const fs::p
             return replay.matches_recorded;
         });
     }
+    const auto references_ready = [&](const std::optional<PluginReference>& reference) {
+        return !reference || sources.contains(reference->source_sha256);
+    };
+    for (const auto& record : document.plugin_analyses) {
+        const bool ready = sources.contains(record.slice.source_sha256) && references_ready(record.reference);
+        run(record.id, record.analyzer.id, source_input(ready), [&](ReplayInput, MeasurementDifferences* differences) {
+            if (!plugins) throw Error(ErrorCode::unsupported, "Plugin replay requires the installed plugins");
+            return replay_plugin(document, directory, *plugins, record.id, differences).matches_recorded;
+        });
+    }
+    for (const auto& record : document.processed_excerpts) {
+        const bool ready = sources.contains(record.slice.source_sha256) && processed.contains(record.id)
+            && std::ranges::all_of(record.chain, [&](const ProcessingStep& step) { return references_ready(step.reference); });
+        run(record.id, record.analyzer.id, source_input(ready), [&](ReplayInput, MeasurementDifferences* differences) {
+            if (!plugins) throw Error(ErrorCode::unsupported, "Processed excerpt replay requires the installed plugins");
+            return replay_processed_excerpt(document, directory, *plugins, record.id, differences).matches_recorded;
+        });
+    }
     analysis_progress.finish(report.analyses.size());
     report.matches_recorded = std::ranges::all_of(report.files, [](const auto& file) { return file.status == CaseFileStatus::verified; }) &&
         std::ranges::all_of(report.analyses, [](const auto& result) { return result.status == CaseReplayStatus::matched; });
@@ -1492,11 +1880,17 @@ CaseReplayReport replay_validated_case(const CaseDocument& document, const fs::p
 
 CaseReplayReport replay_case(const CaseDocument& document, const fs::path& directory, const ModelStore* model_store) {
     detail::validate_case(document);
-    return replay_validated_case(document, directory, model_store);
+    return replay_validated_case(document, directory, model_store, nullptr);
+}
+
+CaseReplayReport replay_case(const CaseDocument& document, const fs::path& directory, const ModelStore* model_store,
+    const PluginRegistry* plugins) {
+    detail::validate_case(document);
+    return replay_validated_case(document, directory, model_store, plugins);
 }
 
 CaseReplayReport replay_case(const fs::path& manifest, const ModelStore* model_store) {
-    return replay_validated_case(load_case(manifest), manifest.parent_path(), model_store);
+    return replay_validated_case(load_case(manifest), manifest.parent_path(), model_store, nullptr);
 }
 
 } // namespace cy::audio

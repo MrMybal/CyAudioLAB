@@ -163,7 +163,7 @@ void check_evidence(const std::filesystem::path& dir) {
     const auto json = serialize_case(document);
     check(serialize_case(parse_case(json)) == json, "preserve UTF-8 annotation and source path in case round-trip");
     check(render_html_report(document).find("&lt;Signal&gt;") != std::string::npos, "escape HTML report annotations");
-    fails_with(ErrorCode::unsupported, [] { static_cast<void>(parse_case(R"({"schema_version":17})")); });
+    fails_with(ErrorCode::unsupported, [] { static_cast<void>(parse_case(R"({"schema_version":18})")); });
     check(inspect_provenance(path).status == (c2pa_available() ? ProvenanceStatus::missing : ProvenanceStatus::unavailable),
         "distinguish an unsigned WAV from a disabled C2PA backend");
     std::ofstream(path, std::ios::binary | std::ios::app) << "Tail";

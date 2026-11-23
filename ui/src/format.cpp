@@ -81,7 +81,8 @@ const char* page_icon(Page page) noexcept {
 std::size_t result_count(const CaseDocument& d) noexcept {
     return d.analyses.size() + d.channel_stats.size() + d.discontinuity_inspections.size() + d.comparisons.size()
         + d.encoding_inspections.size() + d.lsb_inspections.size() + d.enf_analyses.size() + d.dtmf_analyses.size()
-        + d.c2pa_verifications.size() + d.speech_detections.size() + d.excerpts.size() + d.filtered_excerpts.size();
+        + d.c2pa_verifications.size() + d.speech_detections.size() + d.excerpts.size() + d.filtered_excerpts.size()
+        + d.plugin_analyses.size() + d.processed_excerpts.size();
 }
 
 std::string format_time(double seconds, bool hours) {
@@ -277,6 +278,8 @@ const char* result_kind_label(ResultKind kind) noexcept {
     case ResultKind::speech: return "Synthetic speech";
     case ResultKind::excerpt: return "Excerpts";
     case ResultKind::filtered_excerpt: return "Filtered excerpts";
+    case ResultKind::plugin: return "Plugin analyses";
+    case ResultKind::processed_excerpt: return "Processed excerpts";
     }
     return "Unavailable";
 }
@@ -514,6 +517,30 @@ std::vector<ResultRef> collect_results(const CaseDocument& d) {
         ref.frames = r.slice.frames;
         ref.summary = hz(r.band.low_hz) + " – " + hz(r.band.high_hz);
     }
+    for (std::size_t i = 0; i < d.plugin_analyses.size(); ++i) {
+        const auto& r = d.plugin_analyses[i];
+        auto& ref = add(ResultKind::plugin, i, r.id, "Plugin analysis", cyui::icon::library);
+        ref.title_text = r.plugin_label.empty() ? r.plugin_id : r.plugin_label;
+        ref.source = r.slice.source_sha256;
+        ref.stream = r.slice.stream_index;
+        if (r.slice.frames.end > r.slice.frames.begin) ref.frames = r.slice.frames;
+        const auto warnings = std::ranges::count_if(r.result.events, [](const PluginEvent& e) { return e.severity == EventSeverity::warning; });
+        if (!r.result.events.empty()) ref.summary = count_text(r.result.events.size(), "event", "events");
+        else if (!r.result.metrics.empty()) {
+            const auto& metric = r.result.metrics.front();
+            ref.summary = plugin_text(metric.label.empty() ? metric.id : metric.label) + " " + number(metric.value)
+                + (metric.unit.empty() ? "" : " " + metric.unit);
+        }
+        if (warnings) ref.tone = cyui::Tone::warning;
+    }
+    for (std::size_t i = 0; i < d.processed_excerpts.size(); ++i) {
+        const auto& r = d.processed_excerpts[i];
+        auto& ref = add(ResultKind::processed_excerpt, i, r.id, "Processed excerpt", cyui::icon::equalizer);
+        ref.source = r.slice.source_sha256;
+        ref.stream = r.slice.stream_index;
+        ref.frames = r.slice.frames;
+        ref.summary = count_text(r.chain.size(), "processing step", "processing steps");
+    }
     return results;
 }
 
@@ -525,6 +552,7 @@ const char* marker_label(MarkerKind kind) noexcept {
     case MarkerKind::dtmf: return "DTMF tone";
     case MarkerKind::comparison: return "Comparison change";
     case MarkerKind::speech: return "Speech score";
+    case MarkerKind::plugin: return "Plugin event";
     }
     return "Annotation";
 }
@@ -538,6 +566,7 @@ ImU32 marker_colour(MarkerKind kind) {
     case MarkerKind::dtmf: return p.success;
     case MarkerKind::comparison: return cyui::categorical(7);
     case MarkerKind::speech: return cyui::categorical(9);
+    case MarkerKind::plugin: return cyui::categorical(6);
     }
     return p.info;
 }
@@ -584,6 +613,14 @@ std::vector<Marker> collect_markers(const CaseDocument& d, std::string_view sha,
         if (r.slice.source_sha256 != sha || r.slice.stream_index != stream) continue;
         if (r.result.assessment == ModelAssessment::higher_score) {
             push(MarkerKind::speech, r.slice.frames, tr("Higher score"), r.id);
+        }
+    }
+    for (const auto& r : d.plugin_analyses) {
+        if (r.slice.source_sha256 != sha || r.slice.stream_index != stream) continue;
+        for (const auto& e : r.result.events) {
+            // Informative events (speech segments, for example) would hide the others.
+            if (e.severity == EventSeverity::info) continue;
+            push(MarkerKind::plugin, e.frames, plugin_text(e.label.empty() ? e.kind : e.label), r.id);
         }
     }
     return markers;

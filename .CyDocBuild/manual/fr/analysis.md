@@ -4,7 +4,7 @@ title: Analyser un enregistrement
 description: Sélectionner l’audio, examiner le spectre et choisir un outil d’investigation.
 section: Investigation
 order: 10
-sourceRevision: 3
+sourceRevision: 4
 ---
 
 ## Parcourir l’enregistrement {#navigation}
@@ -25,7 +25,7 @@ Sous **Canaux**, choisissez un canal unique, le mixage mono ou la différence de
 
 Appuyez sur **Espace** ou choisissez **Lire la sélection** pour écouter. Lorsqu’une bande est activée, la lecture est filtrée sur cette bande. Sans sélection, la lecture part du curseur.
 
-La section **Écoute** propose des aides pour les enregistrements difficiles : **Boucle** répète le passage (aussi avec **L** ou le bouton de boucle de la barre de commandes), **Vitesse** ralentit ou accélère la lecture de 0,25x à 2x (la hauteur du son change aussi), **Normaliser** remonte le passage à une crête de -1 dBFS, **Gain** ajoute jusqu’à 30 dB et **Réduction de bruit** soustrait le bruit continu estimé sur les parties les plus calmes du passage. Les préréglages de bande, comme la voix téléphonique, la suppression du grondement (passe-haut) ou du souffle (passe-bas), filtrent ce que vous entendez. Ces aides ne changent que ce que vous entendez : elles ne modifient jamais la pièce ni les résultats enregistrés, et la réduction de bruit peut créer des artefacts ; ne jugez donc jamais la pièce sur un audio traité.
+La section **Écoute** propose des aides pour les enregistrements difficiles : **Boucle** répète le passage (aussi avec **L** ou le bouton de boucle de la barre de commandes), **Vitesse** ralentit ou accélère la lecture de 0,25x à 2x (la hauteur du son change aussi), **Normaliser** remonte le passage à une crête de -1 dBFS, **Gain** ajoute jusqu’à 30 dB et **Réduction de bruit** soustrait le bruit continu estimé sur les parties les plus calmes du passage. Les préréglages de bande, comme la voix téléphonique, la suppression du grondement (passe-haut) ou du souffle (passe-bas), filtrent ce que vous entendez. Ces aides ne changent que ce que vous entendez : elles ne modifient jamais la pièce ni les résultats enregistrés, et la réduction de bruit peut créer des artefacts ; ne jugez donc jamais la pièce sur un audio traité. La liste **Traitements**, sous ces aides, ajoute des filtres de restauration et d’isolation, et la section **Régions du spectrogramme** isole un son tracé sur le spectrogramme : voir [Isoler et analyser les sons](doc:tools).
 
 ## Lancer une analyse {#measurements}
 

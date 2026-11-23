@@ -14,6 +14,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "plugin_json.hpp"
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -1370,11 +1372,115 @@ bool valid_measurements(const RecordedAnalysis& item) {
 
 namespace {
 
+Json encode_plugin_reference(const std::optional<PluginReference>& reference) {
+    if (!reference) return nullptr;
+    return {{"source_sha256", reference->source_sha256}, {"stream_index", reference->stream_index},
+        {"frames", reference->frames ? encode_frame_range(*reference->frames) : Json(nullptr)},
+        {"channel", encode_channel(reference->channel)}};
+}
+
+std::optional<PluginReference> decode_plugin_reference(const Json& value) {
+    if (value.is_null()) return {};
+    PluginReference reference;
+    reference.source_sha256 = value.at("source_sha256").get<std::string>();
+    reference.stream_index = bounded_int(value.at("stream_index"));
+    if (!value.at("frames").is_null()) reference.frames = decode_frame_range(value.at("frames"));
+    reference.channel = decode_channel(value.at("channel"));
+    return reference;
+}
+
+Json encode_plugin_analysis(const RecordedPluginAnalysis& record) {
+    return {{"id", record.id}, {"plugin", record.plugin_id}, {"plugin_label", record.plugin_label}, {"plugin_version", record.plugin_version},
+        {"plugin_sha256", nullable(record.plugin_sha256)}, {"slice", encode_slice(record.slice)},
+        {"band", encode_band(record.band)}, {"regions", detail::regions_json(record.regions)},
+        {"reference", encode_plugin_reference(record.reference)}, {"parameters", detail::parameters_json(record.parameters)},
+        {"analyzer", encode_analyzer(record.analyzer)}, {"result", detail::result_json(record.result)}};
+}
+
+RecordedPluginAnalysis decode_plugin_analysis(const Json& value) {
+    RecordedPluginAnalysis record;
+    record.id = value.at("id").get<std::string>();
+    record.plugin_id = value.at("plugin").get<std::string>();
+    record.plugin_label = value.at("plugin_label").get<std::string>();
+    record.plugin_version = value.at("plugin_version").get<std::string>();
+    record.plugin_sha256 = optional_field<std::string>(value, "plugin_sha256");
+    record.slice = decode_slice(value.at("slice"));
+    record.band = decode_band(value.at("band"));
+    record.regions = detail::regions_from(value.at("regions"));
+    record.reference = decode_plugin_reference(value.at("reference"));
+    record.parameters = detail::parameters_from(value.at("parameters"));
+    record.analyzer = decode_analyzer(value.at("analyzer"));
+    record.result = detail::result_from(value.at("result"));
+    return record;
+}
+
+Json encode_processing_step(const ProcessingStep& step) {
+    return {{"plugin", step.plugin_id}, {"plugin_label", step.plugin_label}, {"plugin_version", step.plugin_version}, {"plugin_sha256", nullable(step.plugin_sha256)},
+        {"parameters", detail::parameters_json(step.parameters)}, {"band", encode_band(step.band)},
+        {"regions", detail::regions_json(step.regions)}, {"reference", encode_plugin_reference(step.reference)}};
+}
+
+ProcessingStep decode_processing_step(const Json& value) {
+    ProcessingStep step;
+    step.plugin_id = value.at("plugin").get<std::string>();
+    step.plugin_label = value.at("plugin_label").get<std::string>();
+    step.plugin_version = value.at("plugin_version").get<std::string>();
+    step.plugin_sha256 = optional_field<std::string>(value, "plugin_sha256");
+    step.parameters = detail::parameters_from(value.at("parameters"));
+    step.band = decode_band(value.at("band"));
+    step.regions = detail::regions_from(value.at("regions"));
+    step.reference = decode_plugin_reference(value.at("reference"));
+    return step;
+}
+
+Json encode_processed_excerpt(const RecordedProcessedExcerpt& record) {
+    Json chain = Json::array();
+    for (const auto& step : record.chain) chain.push_back(encode_processing_step(step));
+    return {{"id", record.id}, {"slice", encode_slice(record.slice)}, {"chain", std::move(chain)},
+        {"analyzer", encode_analyzer(record.analyzer)}, {"path", utf8_path(record.relative_path, true)},
+        {"sha256", record.sha256}, {"byte_size", record.byte_size}, {"sample_rate", record.sample_rate},
+        {"frames", record.frames}};
+}
+
+RecordedProcessedExcerpt decode_processed_excerpt(const Json& value) {
+    RecordedProcessedExcerpt record;
+    record.id = value.at("id").get<std::string>();
+    record.slice = decode_slice(value.at("slice"));
+    for (const auto& step : value.at("chain").get_ref<const Json::array_t&>()) record.chain.push_back(decode_processing_step(step));
+    record.analyzer = decode_analyzer(value.at("analyzer"));
+    const auto& path = value.at("path").get_ref<const std::string&>();
+    record.relative_path = std::filesystem::path(std::u8string(path.begin(), path.end()));
+    record.sha256 = value.at("sha256").get<std::string>();
+    record.byte_size = natural(value.at("byte_size"));
+    record.sample_rate = bounded_int(value.at("sample_rate"));
+    record.frames = natural(value.at("frames"));
+    return record;
+}
+
+bool valid_plugin_band(const std::optional<FrequencyBand>& band) {
+    return !band || (std::isfinite(band->low_hz) && std::isfinite(band->high_hz) && band->low_hz >= 0 && band->low_hz < band->high_hz);
+}
+
+bool valid_plugin_regions(std::span<const TimeFrequencyRegion> regions) {
+    return std::ranges::all_of(regions, [](const TimeFrequencyRegion& region) {
+        return region.frames.begin < region.frames.end && valid_plugin_band(region.band);
+    });
+}
+
+bool valid_plugin_result(const PluginResult& result) {
+    return std::ranges::all_of(result.events, [](const PluginEvent& event) {
+        return !event.kind.empty() && event.frames.begin <= event.frames.end && valid_plugin_band(event.band)
+            && (!event.related || event.related->begin <= event.related->end);
+    }) && std::ranges::all_of(result.series, [](const PluginSeries& series) { return series.x.size() == series.y.size(); })
+        && std::ranges::all_of(result.metrics, [](const PluginMetric& metric) { return !metric.id.empty(); });
+}
+
 bool has_recorded_result(const CaseDocument& d, std::string_view id) {
     const auto in = [id](const auto& records) { return std::ranges::any_of(records, [id](const auto& r) { return r.id == id; }); };
     return in(d.analyses) || in(d.channel_stats) || in(d.discontinuity_inspections) || in(d.comparisons)
         || in(d.encoding_inspections) || in(d.lsb_inspections) || in(d.enf_analyses) || in(d.dtmf_analyses)
-        || in(d.c2pa_verifications) || in(d.speech_detections) || in(d.excerpts) || in(d.filtered_excerpts);
+        || in(d.c2pa_verifications) || in(d.speech_detections) || in(d.excerpts) || in(d.filtered_excerpts)
+        || in(d.plugin_analyses) || in(d.processed_excerpts);
 }
 
 } // namespace
@@ -1621,6 +1727,36 @@ void detail::validate_case(const CaseDocument& document) {
         if ((record.status == ProvenanceStatus::valid_trusted || record.status == ProvenanceStatus::valid_untrusted) &&
             (!record.active_manifest || record.active_manifest->empty())) {
             throw Error(ErrorCode::format, "A valid C2PA verification must identify its active manifest");
+        }
+    }
+    ids.clear();
+    for (const auto& record : document.plugin_analyses) {
+        if (record.slice.frames.begin != 0 || record.slice.frames.end != 0) {
+            validate_slice(record.slice);
+        } else if (!sources.contains(record.slice.source_sha256)) {
+            throw Error(ErrorCode::format, "The plugin analysis refers to an unknown source");
+        }
+        if (record.id.empty() || !ids.insert(record.id).second || record.plugin_id.empty() || record.plugin_version.empty()
+            || record.analyzer.id != "plugin:" + record.plugin_id || record.analyzer.library_version.empty()
+            || (record.plugin_sha256 && !valid_digest(*record.plugin_sha256)) || !valid_plugin_band(record.band)
+            || !valid_plugin_regions(record.regions) || !valid_plugin_result(record.result)
+            || (record.reference && !sources.contains(record.reference->source_sha256))) {
+            throw Error(ErrorCode::format, "Invalid or duplicate plugin analysis");
+        }
+    }
+    ids.clear();
+    for (const auto& record : document.processed_excerpts) {
+        validate_slice(record.slice);
+        const auto steps_valid = std::ranges::all_of(record.chain, [&](const ProcessingStep& step) {
+            return !step.plugin_id.empty() && !step.plugin_version.empty() && (!step.plugin_sha256 || valid_digest(*step.plugin_sha256))
+                && valid_plugin_band(step.band) && valid_plugin_regions(step.regions)
+                && (!step.reference || sources.contains(step.reference->source_sha256));
+        });
+        if (record.id.empty() || !ids.insert(record.id).second || record.chain.empty() || !steps_valid
+            || record.analyzer.id != "processed_excerpt" || !valid_digest(record.sha256) || record.sample_rate <= 0
+            || record.frames != record.slice.frames.end - record.slice.frames.begin
+            || !detail::is_case_relative_path(record.relative_path) || !paths.insert(record.relative_path.lexically_normal()).second) {
+            throw Error(ErrorCode::format, "Invalid or duplicate processed excerpt");
         }
     }
     std::set<std::string_view> excluded;
@@ -1923,7 +2059,7 @@ std::string serialize_case(const CaseDocument& document) {
     const bool has_discontinuities = !document.discontinuity_inspections.empty();
     const bool has_speech = !document.speech_detections.empty();
     const bool has_c2pa = !document.c2pa_verifications.empty();
-    const bool reproducible = has_channel_stats || has_filtered_excerpts || has_dtmf || has_enf || has_lsb || has_encoding ||
+    const bool reproducible = !document.plugin_analyses.empty() || !document.processed_excerpts.empty() || has_channel_stats || has_filtered_excerpts || has_dtmf || has_enf || has_lsb || has_encoding ||
         has_comparisons || has_discontinuities || has_speech || has_c2pa || !document.excerpts.empty() || !document.analyses.empty();
     // Tags that are not UTF-8 need the byte-preserving form introduced by schema 7.
     const bool raw_tags = std::ranges::any_of(document.sources, [](const SourceFile& source) {
@@ -1931,7 +2067,8 @@ std::string serialize_case(const CaseDocument& document) {
             [](const AudioTrack& track) { return !tags_are_utf8(track.tags); });
     });
     const bool has_information = !document.information.empty() || !document.report.is_default();
-    const int version = has_information ? 16 : has_channel_stats ? 15 : has_filtered_excerpts ? 14 : has_spectral_peaks ? 13 : has_waveform ? 12 : has_spectrogram ? 11 :
+    const bool has_plugins = !document.plugin_analyses.empty() || !document.processed_excerpts.empty();
+    const int version = has_plugins ? 17 : has_information ? 16 : has_channel_stats ? 15 : has_filtered_excerpts ? 14 : has_spectral_peaks ? 13 : has_waveform ? 12 : has_spectrogram ? 11 :
         has_dtmf ? 10 : has_enf ? 9 : has_lsb ? 8 :
         has_encoding || raw_tags ? 7 : has_comparisons ? 6 : has_discontinuities ? 5 : has_speech ? 4 : has_c2pa ? 3 : reproducible ? 2 : 1;
     Json root{{"schema_version", version}, {"title", document.title}, {"sources", Json::array()},
@@ -2000,6 +2137,12 @@ std::string serialize_case(const CaseDocument& document) {
         root["report"] = {{"excluded_results", document.report.excluded_results},
             {"include_annotations", document.report.include_annotations}, {"include_history", document.report.include_history}};
     }
+    if (version >= 17) {
+        root["plugin_analyses"] = Json::array();
+        for (const auto& record : document.plugin_analyses) root["plugin_analyses"].push_back(encode_plugin_analysis(record));
+        root["processed_excerpts"] = Json::array();
+        for (const auto& record : document.processed_excerpts) root["processed_excerpts"].push_back(encode_processed_excerpt(record));
+    }
     try {
         return root.dump(2);
     } catch (const Json::exception& failure) {
@@ -2011,7 +2154,7 @@ CaseDocument parse_case(std::string_view text) {
     try {
         const auto root = Json::parse(text);
         const auto version = natural(root.at("schema_version"));
-        if (version < 1 || version > 16) throw Error(ErrorCode::unsupported, "Unsupported case schema version");
+        if (version < 1 || version > 17) throw Error(ErrorCode::unsupported, "Unsupported case schema version");
         CaseDocument result;
         result.title = root.at("title").get<std::string>();
         for (const auto& source : root.at("sources").get_ref<const Json::array_t&>()) result.sources.push_back(decode_source(source));
@@ -2086,6 +2229,14 @@ CaseDocument parse_case(std::string_view text) {
             result.report = {report.at("excluded_results").get<std::vector<std::string>>(),
                 report.at("include_annotations").get<bool>(), report.at("include_history").get<bool>()};
         }
+        if (version >= 17) {
+            for (const auto& record : root.at("plugin_analyses").get_ref<const Json::array_t&>()) {
+                result.plugin_analyses.push_back(decode_plugin_analysis(record));
+            }
+            for (const auto& record : root.at("processed_excerpts").get_ref<const Json::array_t&>()) {
+                result.processed_excerpts.push_back(decode_processed_excerpt(record));
+            }
+        }
         detail::validate_case(result);
         return result;
     } catch (const Json::exception& failure) {
@@ -2099,7 +2250,7 @@ namespace {
 
 constexpr std::string_view replay_json_format = "cy_audio_lab.case_replay";
 constexpr std::uint64_t replay_json_version = 1;
-constexpr std::array<std::string_view, 4> replay_file_kinds{"source", "excerpt", "filtered_excerpt", "c2pa_sidecar"};
+constexpr std::array<std::string_view, 5> replay_file_kinds{"source", "excerpt", "filtered_excerpt", "c2pa_sidecar", "processed_excerpt"};
 constexpr std::array<std::string_view, 4> replay_file_statuses{"verified", "missing", "mismatch", "unreadable"};
 constexpr std::array<std::string_view, 5> replay_analysis_statuses{"matched", "mismatch", "blocked", "unavailable", "error"};
 constexpr std::array<std::string_view, 2> replay_inputs{"source", "excerpt"};
@@ -2243,6 +2394,8 @@ CaseDocument reported_document(const CaseDocument& original, std::size_t& omitte
     drop(document.speech_detections);
     drop(document.excerpts);
     drop(document.filtered_excerpts);
+    drop(document.plugin_analyses);
+    drop(document.processed_excerpts);
     if (!original.report.include_annotations) document.annotations.clear();
     if (!original.report.include_history) document.history.clear();
     return document;
@@ -2263,6 +2416,128 @@ void render_case_information(std::ostringstream& report, const CaseInformation& 
         report << "</dl>";
     }
     if (!info.conclusions.empty()) report << "<h2>Conclusions</h2><p>" << escape_html(info.conclusions) << "</p>";
+}
+
+std::string plugin_time(std::uint64_t frame, int sample_rate) {
+    if (sample_rate <= 0) return std::to_string(frame);
+    const auto seconds = static_cast<double>(frame) / sample_rate;
+    const auto minutes = static_cast<long long>(seconds / 60);
+    char text[48];
+    std::snprintf(text, sizeof text, "%lld:%06.3f", minutes, seconds - static_cast<double>(minutes) * 60);
+    return text;
+}
+
+int plugin_sample_rate(const CaseDocument& document, const AnalysisSlice& slice) {
+    const auto source = std::ranges::find(document.sources, slice.source_sha256, &SourceFile::sha256);
+    if (source == document.sources.end()) return 0;
+    const auto track = std::ranges::find(source->media.audio_tracks, slice.stream_index, &AudioTrack::stream_index);
+    return track == source->media.audio_tracks.end() ? 0 : track->sample_rate;
+}
+
+void render_plugin_parameters(std::ostringstream& report, const PluginParameters& parameters) {
+    report << "<p><small>Parameters: ";
+    bool first = true;
+    for (const auto& [id, value] : parameters.values) {
+        report << (first ? "" : ", ") << "<code>" << escape_html(id) << "</code> = ";
+        std::visit([&](const auto& item) {
+            using T = std::decay_t<decltype(item)>;
+            if constexpr (std::is_same_v<T, std::string>) report << escape_html(item);
+            else if constexpr (std::is_same_v<T, bool>) report << (item ? "on" : "off");
+            else report << Json(item).dump();
+        }, value);
+        first = false;
+    }
+    if (first) report << "none";
+    report << "</small></p>";
+}
+
+void render_plugin_sections(std::ostringstream& report, const CaseDocument& document) {
+    if (!document.plugin_analyses.empty()) report << "<h2>Plugin analyses</h2>";
+    for (const auto& record : document.plugin_analyses) {
+        const auto rate = plugin_sample_rate(document, record.slice);
+        const auto& result = record.result;
+        report << "<section><h3>" << escape_html(record.plugin_label.empty() ? record.id : record.plugin_label + " · " + record.id)
+            << "</h3><p><code>" << escape_html(record.plugin_id) << "</code> version "
+            << escape_html(record.plugin_version) << (record.plugin_sha256 ? " &middot; external library " + *record.plugin_sha256 : std::string(" &middot; built-in"))
+            << " &middot; CyAudioLab " << escape_html(record.analyzer.library_version) << " &middot; FFmpeg "
+            << escape_html(record.analyzer.decoder_version) << "</p><p>Source <code>" << record.slice.source_sha256 << "</code>";
+        if (record.slice.frames.end > record.slice.frames.begin) {
+            report << " &middot; stream " << record.slice.stream_index << " &middot; " << plugin_time(record.slice.frames.begin, rate)
+                << " to " << plugin_time(record.slice.frames.end, rate) << " (frames [" << record.slice.frames.begin << ", "
+                << record.slice.frames.end << "))";
+        } else {
+            report << " &middot; file structure";
+        }
+        if (record.band) report << " &middot; band " << Json(record.band->low_hz).dump() << " to " << Json(record.band->high_hz).dump() << " Hz";
+        if (!record.regions.empty()) report << " &middot; " << record.regions.size() << " spectrogram region(s)";
+        if (record.reference) report << " &middot; reference <code>" << record.reference->source_sha256 << "</code>";
+        report << "</p>";
+        render_plugin_parameters(report, record.parameters);
+        if (!result.summary.empty()) report << "<p><strong>" << escape_html(result.summary) << "</strong></p>";
+        if (!result.metrics.empty()) {
+            report << "<table class=\"report-table\"><thead><tr><th scope=\"col\">Measure</th><th scope=\"col\">Value</th></tr></thead><tbody>";
+            for (const auto& metric : result.metrics) {
+                report << "<tr><th scope=\"row\">" << escape_html(metric.label.empty() ? metric.id : metric.label) << "</th><td>"
+                    << (std::isfinite(metric.value) ? Json(metric.value).dump() : std::string("n/a")) << " " << escape_html(metric.unit) << "</td></tr>";
+            }
+            report << "</tbody></table>";
+        }
+        if (!result.events.empty()) {
+            report << "<p>" << result.events.size() << (result.events.size() == 1 ? " event" : " events")
+                << "</p><table class=\"report-table\"><thead><tr><th scope=\"col\">Start</th><th scope=\"col\">End</th>"
+                   "<th scope=\"col\">Event</th><th scope=\"col\">Score</th><th scope=\"col\">Detail</th></tr></thead><tbody>";
+            for (std::size_t i = 0; i < result.events.size() && i < 200; ++i) {
+                const auto& event = result.events[i];
+                report << "<tr><td>" << plugin_time(event.frames.begin, rate) << "</td><td>" << plugin_time(event.frames.end, rate) << "</td><td>"
+                    << escape_html(event.label.empty() ? event.kind : event.label);
+                if (event.related) report << " (related " << plugin_time(event.related->begin, rate) << " to " << plugin_time(event.related->end, rate) << ")";
+                report << "</td><td>" << (std::isfinite(event.score) ? Json(event.score).dump() : std::string("n/a")) << "</td><td>"
+                    << escape_html(event.detail) << "</td></tr>";
+            }
+            report << "</tbody></table>";
+            if (result.events.size() > 200) report << "<p><small>The case file lists all " << result.events.size() << " events.</small></p>";
+        }
+        for (const auto& table : result.tables) {
+            report << "<details><summary>" << escape_html(table.label.empty() ? table.id : table.label)
+                << "</summary><table class=\"report-table\"><thead><tr>";
+            for (const auto& column : table.columns) report << "<th scope=\"col\">" << escape_html(column) << "</th>";
+            report << "</tr></thead><tbody>";
+            for (std::size_t row = 0; row < table.rows.size() && row < 500; ++row) {
+                report << "<tr>";
+                for (const auto& cell : table.rows[row]) report << "<td>" << escape_html(cell) << "</td>";
+                report << "</tr>";
+            }
+            report << "</tbody></table></details>";
+        }
+        if (!result.series.empty()) {
+            report << "<p><small>Curves recorded in the case file: ";
+            for (std::size_t i = 0; i < result.series.size(); ++i) {
+                report << (i ? ", " : "") << escape_html(result.series[i].label.empty() ? result.series[i].id : result.series[i].label)
+                    << " (" << result.series[i].x.size() << " points)";
+            }
+            report << ".</small></p>";
+        }
+        for (const auto& note : result.notes) report << "<p><small>" << escape_html(note) << "</small></p>";
+        report << "</section>";
+    }
+    if (!document.processed_excerpts.empty()) report << "<h2>Processed excerpts</h2>";
+    for (const auto& record : document.processed_excerpts) {
+        const auto rate = record.sample_rate;
+        report << "<section><h3>" << escape_html(record.id) << "</h3><p><code>" << escape_html(utf8_path(record.relative_path, true))
+            << "</code> &middot; SHA-256 <code>" << record.sha256 << "</code> &middot; " << record.byte_size << " bytes &middot; mono IEEE float, "
+            << rate << " Hz</p><p>Source <code>" << record.slice.source_sha256 << "</code> &middot; stream " << record.slice.stream_index
+            << " &middot; " << plugin_time(record.slice.frames.begin, rate) << " to " << plugin_time(record.slice.frames.end, rate)
+            << "</p><p>Processing chain, in order:</p><ol>";
+        for (const auto& step : record.chain) {
+            report << "<li>" << escape_html(step.plugin_label) << " <code>" << escape_html(step.plugin_id) << "</code> version "
+                << escape_html(step.plugin_version);
+            if (step.band) report << ", band " << Json(step.band->low_hz).dump() << " to " << Json(step.band->high_hz).dump() << " Hz";
+            if (!step.regions.empty()) report << ", " << step.regions.size() << " spectrogram region(s)";
+            report << "</li>";
+            render_plugin_parameters(report, step.parameters);
+        }
+        report << "</ol><p><small>A processed excerpt is a listening aid derived from the evidence. It is not the evidence.</small></p></section>";
+    }
 }
 
 std::string render_case_html(const CaseDocument& original, const CaseReplayReport* replay) {
@@ -2603,6 +2878,7 @@ std::string render_case_html(const CaseDocument& original, const CaseReplayRepor
         }
         report << "</dl></section>";
     }
+    render_plugin_sections(report, document);
     report << "</main></html>";
     return report.str();
 }

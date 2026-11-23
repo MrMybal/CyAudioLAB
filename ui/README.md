@@ -54,15 +54,21 @@ void draw_audio_panel(const audio_ui::WorkbenchData& data) {
 |---|---|
 | `FileAction` | Afficher les sélecteurs de fichiers existants, lire ou écrire le dossier, lancer le rejeu, exporter le rapport HTML ou le bilan JSON, appeler `request_stop()` sur le traitement actif, choisir un nouveau nom de dossier (`save_case_as`) ou arrêter la lecture (`stop_playback`). |
 | `SelectSource`, `SelectStream` | Charger la source ou la piste désignée, puis mettre à jour l’instantané et sa révision. |
-| `Seek`, `Audition` | Positionner le lecteur ou jouer la sélection. Une bande dans `Audition` permet de préparer l’écoute avec `listen_band()`. `Audition::listening` décrit les aides à l’écoute demandées : boucle, vitesse, normalisation, gain et réduction de bruit. |
+| `Seek`, `Audition` | Positionner le lecteur ou jouer la sélection. Une bande dans `Audition` permet de préparer l’écoute avec `listen_band()`. `Audition::listening` décrit les aides à l’écoute demandées : boucle, vitesse, normalisation, gain, réduction de bruit et `chain`, la chaîne de traitements à appliquer avec `apply_processing()`. Ses étapes arrivent complétées par la bande, les régions et l’échantillon de bruit de l’espace de travail. |
 | `AnalysisRequest` | Capturer la source active et lancer l’outil demandé sur un fil de travail. La plage facultative décrit une sélection en trames décodées, avec fin exclue. Une plage absente sélectionne la piste entière. L’hôte fournit les entrées propres aux outils, telles qu’un second audio, une référence ENF, un manifeste joint ou le cache du modèle. La liste `WorkbenchData::tools` permet d’afficher les outils disponibles dans l’application. |
 | `SaveAnnotation` | Attribuer un identifiant à une nouvelle annotation ou remplacer celle ayant déjà cet identifiant. Publier le dossier mis à jour dans le prochain instantané. |
 | `DeleteAnnotation` | Retirer l’annotation désignée du dossier et publier le dossier mis à jour. |
 | `ViewRequest` | Préparer, sans rien inscrire dans le dossier, un nouveau `SignalDisplay` couvrant la plage demandée. |
 | `PlaybackSettings` | Appliquer à la lecture en cours la boucle et la vitesse de `ListeningOptions`. |
 | `EditCase` | Remplacer le titre, `CaseInformation` et `ReportSettings` du dossier, sans invalider le rejeu. |
+| `PluginAnalysis` | Exécuter un plugin d’analyse de `WorkbenchData::plugins` avec `record_case_plugin_analysis()`. Avec `reference_recording`, l’hôte fournit l’enregistrement choisi pour `ToolInput::plugin_reference` comme `run.reference`. |
+| `ExportProcessed` | Exécuter une chaîne de traitements sur la sélection avec `record_case_processed_excerpt()` et enregistrer le WAV mono obtenu. |
 | `ChooseInput` | Afficher le sélecteur du fichier complémentaire demandé ou l’effacer, puis le fournir dans `WorkbenchData::inputs`. |
 
 Le navigateur de la page Signal utilise `WorkbenchData::overview`, une enveloppe de toute la piste que `OverviewBuilder` construit pendant un décodage sans dépasser son budget de points. Pour l’aperçu, calculer la forme d’onde, le spectre et le spectrogramme avec Core, puis appeler `prepare_signal_display()` hors du rendu. Les graphiques utilisent les mesures d’une plage et d’une sélection de canaux. Un nouvel aperçu peut couvrir une plage plus fine après un zoom ou une sélection. La forme d’onde et le spectrogramme partagent la navigation temporelle et le curseur de lecture. Le spectre logarithmique commence au premier bin positif. La taille des données de spectrogramme dépend de la plage et du pas FFT choisis par l’hôte.
 
 Pour les travaux longs, utiliser `with_operation_control()` sur le fil de travail. `Progress::snapshot()` copie l’événement et son identifiant afin que l’hôte puisse transmettre le dernier état au fil d’interface. Le statut et les diagnostics du rejeu proviennent de `CaseReplayReport`, avec les empreintes attendues et observées, les valeurs comparées et la tolérance.
+
+## Plugins
+
+Renseignez `WorkbenchData::plugins` avec un `PluginRegistry` pour proposer les plugins d’analyse dans l’onglet **Analyser** et les traitements dans la chaîne d’écoute. Les régions tracées sur le spectrogramme (Maj+glisser) sont dans `SignalState::regions`. `draw_signal()` les dessine, rend la région qui vient d’être tracée dans `SignalInteraction::region` et superpose les courbes `TrackOverlay` d’un résultat. Les textes des plugins intégrés sont traduits par `register_translations()`. Voir le [guide des plugins](../docs/plugins.fr.md).

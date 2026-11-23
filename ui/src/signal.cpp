@@ -209,7 +209,7 @@ SignalDisplay prepare_signal_display(int sample_rate, FrameRange coverage, std::
 }
 
 SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDisplay& display,
-    std::optional<std::uint64_t> playhead, std::span<const Marker> markers) {
+    std::optional<std::uint64_t> playhead, std::span<const Marker> markers, std::span<const TrackOverlay> tracks) {
     const cyui::ScopedID scope(id);
     SignalInteraction interaction;
     if (display.sample_rate <= 0 || display.coverage.begin >= display.coverage.end) return interaction;
@@ -275,7 +275,8 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
         const auto result = cyui::spectrogram("##spectrogram", state.spectrogram, data, {0, height}, options);
         if (result.valid) state.legend_width = std::max(0.0F, right - result.bounds.max.x);
         if (result.viewChanged) state.waveform.view = state.spectrogram.x.range;
-        if (result.clicked) interaction.seek = display.spectrogram_starts[result.frame];
+        const bool region_mode = state.region_tool || ImGui::GetIO().KeyShift || state.region_anchor.has_value();
+        if (result.clicked && !region_mode) interaction.seek = display.spectrogram_starts[result.frame];
         if (result.valid) {
             marker_bands(visible, state.spectrogram.x.range, rate, result.bounds.min, result.bounds.max);
             if (playhead) {
@@ -319,6 +320,69 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
             }
             list->PopClipRect();
         }
+        if (result.valid) {
+            const auto& bounds = result.bounds;
+            const auto to_x = [&](double t) { return bounds.min.x + static_cast<float>(state.spectrogram.x.fraction(t)) * bounds.size().x; };
+            const auto to_y = [&](double f) { return bounds.max.y - static_cast<float>(state.spectrogram.y.fraction(f)) * bounds.size().y; };
+            auto* list = ImGui::GetWindowDrawList();
+            list->PushClipRect(bounds.min, bounds.max, true);
+            // Frequency tracks of a plugin result (pitch, formants, dominant frequency).
+            for (std::size_t t = 0; t < tracks.size(); ++t) {
+                const auto colour = cyui::categorical(static_cast<int>(t) + 2);
+                const auto& points = tracks[t].points;
+                for (std::size_t i = 1; i < points.size(); ++i) {
+                    const auto& a = points[i - 1];
+                    const auto& b = points[i];
+                    if (!std::isfinite(a.y) || !std::isfinite(b.y) || b.x - a.x > 0.25) continue;
+                    list->AddLine({to_x(a.x), to_y(a.y)}, {to_x(b.x), to_y(b.y)}, colour, cyui::dp(2));
+                }
+                for (const auto& point : points) {
+                    if (!std::isfinite(point.y)) continue;
+                    const auto x = to_x(point.x);
+                    if (x >= bounds.min.x && x <= bounds.max.x) {
+                        list->AddText({x + cyui::dp(3), to_y(point.y) - cyui::dp(14)}, colour, tracks[t].label.c_str());
+                        break;
+                    }
+                }
+            }
+            // Regions drawn by the user.
+            const auto accent = cyui::palette().accent;
+            for (std::size_t i = 0; i < state.regions.size(); ++i) {
+                const auto& region = state.regions[i];
+                const ImVec2 a{to_x(seconds(region.frames.begin, rate)), to_y(region.band.high_hz)};
+                const ImVec2 b{to_x(seconds(region.frames.end, rate)), to_y(std::max(region.band.low_hz, state.spectrogram.y.range.min))};
+                list->AddRectFilled(a, b, cyui::alpha(accent, 0.14F));
+                list->AddRect(a, b, accent, 0, 0, cyui::dp(1.5F));
+                list->AddText({a.x + cyui::dp(3), a.y + cyui::dp(2)}, accent, std::to_string(i + 1).c_str());
+            }
+            // Drawing a new region: Shift+drag, or drag with the region tool.
+            if (result.hovered && region_mode && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                state.region_anchor = cyui::Point{result.mouse.x, std::max(0.0, result.mouse.y)};
+            }
+            if (state.region_anchor) {
+                const auto mouse = ImGui::GetMousePos();
+                const auto fx = std::clamp((mouse.x - bounds.min.x) / std::max(1.0F, bounds.size().x), 0.0F, 1.0F);
+                const auto fy = std::clamp((bounds.max.y - mouse.y) / std::max(1.0F, bounds.size().y), 0.0F, 1.0F);
+                const cyui::Point last{state.spectrogram.x.value(fx), std::max(0.0, state.spectrogram.y.value(fy))};
+                const auto& anchor = *state.region_anchor;
+                const ImVec2 a{to_x(anchor.x), to_y(anchor.y)};
+                const ImVec2 b{to_x(last.x), to_y(last.y)};
+                list->AddRectFilled(a, b, cyui::alpha(accent, 0.10F));
+                list->AddRect(a, b, accent, 0, 0, cyui::dp(1));
+                if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                    const auto start_time = std::min(anchor.x, last.x);
+                    const auto end_time = std::max(anchor.x, last.x);
+                    const auto f0 = std::clamp(std::min(anchor.y, last.y), 0.0, rate / 2.0);
+                    const auto f1 = std::clamp(std::max(anchor.y, last.y), 0.0, rate / 2.0);
+                    const FrameRange frames{frame_at(start_time, display, false), frame_at(end_time, display, true)};
+                    if (frames.end > frames.begin + display.spectrogram_hop && f1 - f0 > display.spectrogram_bin_hz) {
+                        interaction.region = TimeFrequencyRegion{frames, {f0, f1}};
+                    }
+                    state.region_anchor.reset();
+                }
+            }
+            list->PopClipRect();
+        }
         if (result.hovered && std::isfinite(result.intensity)) {
             auto text = format_time(result.mouse.x) + "   " + hz_label(std::max(0.0, result.mouse.y)) + "   "
                 + detail::fixed(result.intensity, 1) + " " + unit(display.spectrogram_scale);
@@ -331,6 +395,7 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
             } else {
                 text += "\n" + detail::tr("Right click: set a measurement reference");
             }
+            if (!state.region_tool && !state.region_anchor) text += "\n" + detail::tr("Shift+drag: outline a region");
             cyui::tooltip(text.c_str());
         }
     }

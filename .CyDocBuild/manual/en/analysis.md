@@ -4,7 +4,7 @@ title: Analyze a recording
 description: Select audio, inspect its spectrum and choose an investigation tool.
 section: Investigation
 order: 10
-revision: 3
+revision: 4
 ---
 
 ## Navigate the recording {#navigation}
@@ -25,7 +25,7 @@ Under **Channels**, choose a single channel, the mono mix or the difference of t
 
 Press **Space** or choose **Play selection** to listen. With a band enabled, playback is filtered to that band. Without a selection, playback starts at the cursor.
 
-The **Listen** section offers listening aids for difficult recordings: **Loop** repeats the passage (also **L** or the loop button of the command bar), **Speed** slows down or speeds up playback from 0.25x to 2x (the pitch changes too), **Normalize** raises the passage to a -1 dBFS peak, **Gain** adds up to 30 dB, and **Noise reduction** subtracts the steady noise estimated on the quietest parts of the passage. Band presets such as telephone speech, rumble removal (high-pass) or hiss removal (low-pass) filter what you hear. These aids change only what you hear: they never modify the evidence or the recorded results, and noise reduction can create artefacts, so never judge the evidence from processed audio.
+The **Listen** section offers listening aids for difficult recordings: **Loop** repeats the passage (also **L** or the loop button of the command bar), **Speed** slows down or speeds up playback from 0.25x to 2x (the pitch changes too), **Normalize** raises the passage to a -1 dBFS peak, **Gain** adds up to 30 dB, and **Noise reduction** subtracts the steady noise estimated on the quietest parts of the passage. Band presets such as telephone speech, rumble removal (high-pass) or hiss removal (low-pass) filter what you hear. These aids change only what you hear: they never modify the evidence or the recorded results, and noise reduction can create artefacts, so never judge the evidence from processed audio. The **Processing** list below these aids adds restoration and isolation filters, and the **Spectrogram regions** section isolates a sound drawn on the spectrogram: see [Isolate and analyse sounds](doc:tools).
 
 ## Run an analysis {#measurements}
 

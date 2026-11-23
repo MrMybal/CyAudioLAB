@@ -33,6 +33,123 @@ void wave(const fs::path& path) {
     require(out.good(), "Cannot create test WAV");
 }
 
+// Halves the level; with a reference, subtracts it instead.
+class Halve final : public Plugin {
+public:
+    explicit Halve(bool reference) {
+        descriptor_.id = reference ? "test.subtract" : "test.halve";
+        descriptor_.version = "1.0.0";
+        descriptor_.kind = PluginKind::processor;
+        descriptor_.label = reference ? "Subtract" : "Halve";
+        if (reference) {
+            descriptor_.reference = PluginReferenceKind::recording;
+            descriptor_.requires_reference = true;
+        }
+    }
+    [[nodiscard]] const PluginDescriptor& descriptor() const noexcept override { return descriptor_; }
+    AudioBuffer process(const PluginRequest& request, PluginContext&) const override {
+        AudioBuffer output{{request.input.audio.interleaved.begin(), request.input.audio.interleaved.end()}, request.input.audio.sample_rate, 1};
+        for (std::size_t i = 0; i < output.interleaved.size(); ++i) {
+            if (request.reference) {
+                const auto& other = request.reference->audio.interleaved;
+                const auto index = request.input.first_frame + i;
+                output.interleaved[i] -= index < other.size() ? other[index] : 0.0F;
+            } else {
+                output.interleaved[i] *= 0.5F;
+            }
+        }
+        return output;
+    }
+
+private:
+    PluginDescriptor descriptor_;
+};
+
+class Peak final : public Plugin {
+public:
+    Peak() {
+        descriptor_.id = "test.peak";
+        descriptor_.version = "1.0.0";
+        descriptor_.label = "Peak";
+        descriptor_.scope = PluginScope::whole_track;
+    }
+    [[nodiscard]] const PluginDescriptor& descriptor() const noexcept override { return descriptor_; }
+    PluginResult analyze(const PluginRequest& request, PluginContext&) const override {
+        double peak = 0;
+        for (const auto sample : request.input.audio.interleaved) peak = std::max(peak, static_cast<double>(std::abs(sample)));
+        PluginResult result;
+        result.metrics.push_back({"peak", "Peak", "FS", peak, 0});
+        result.events.push_back({"start", "Start", {request.input.first_frame, request.input.first_frame + 10}, {}, {}, peak,
+            EventSeverity::notice, {}});
+        return result;
+    }
+
+private:
+    PluginDescriptor descriptor_;
+};
+
+void plugins(const fs::path& work) {
+    fs::create_directories(work);
+    const auto input = work / "plugin-source.wav";
+    wave(input);
+    auto session = empty_session(work);
+    open_audio(session, input);
+    PluginRegistry registry;
+    registry.add(std::make_shared<Halve>(false));
+    registry.add(std::make_shared<Halve>(true));
+    registry.add(std::make_shared<Peak>());
+    const ui::AnalysisRequest range{ui::Tool::signal_preview, session.stream, FrameRange{2000, 9000}, {}, {}, {}};
+
+    // Listening chain: nothing is recorded.
+    ui::ListeningOptions listening;
+    listening.chain.push_back({{"test.halve", {}, {}, {}, {}}, true});
+    const auto plain = audition(session, range);
+    const auto halved = audition(session, range, {}, listening, &registry);
+    require(halved.audio.interleaved.size() == plain.audio.interleaved.size()
+        && std::abs(halved.audio.interleaved[100] - plain.audio.interleaved[100] * 0.5F) < 1e-6F, "Listening chain not applied");
+    listening.chain.front().enabled = false;
+    const auto bypassed = audition(session, range, {}, listening, &registry);
+    require(bypassed.audio.interleaved == plain.audio.interleaved, "A disabled step was applied");
+    ui::ListeningOptions cancel;
+    cancel.chain.push_back({{"test.subtract", {}, {}, {}, {}}, true});
+    const auto cancelled = audition(session, range, {}, cancel, &registry, input);
+    require(std::ranges::all_of(cancelled.audio.interleaved, [](float sample) { return std::abs(sample) < 1e-6F; }),
+        "The reference recording was not supplied to the chain");
+    require(session.document.plugin_analyses.empty() && session.document.processed_excerpts.empty(), "Listening recorded a result");
+
+    // Recorded analysis over the whole track, and a processed excerpt.
+    AnalysisInputs inputs;
+    ui::PluginAnalysis analysis{range, {"test.peak", {}, {}, {}, {}}, false};
+    analyze_plugin(session, analysis, inputs, registry);
+    const auto& record = session.document.plugin_analyses.at(0);
+    require(record.slice.frames.begin == 0 && record.slice.frames.end == 16000 && record.result.metrics.at(0).value > 0.3,
+        "Whole-track plugin analysis was not recorded");
+    ui::ExportProcessed processed{range, {{"test.halve", {}, {}, {}, {}}}, false};
+    export_processed(session, processed, inputs, registry);
+    ui::ExportProcessed missing{range, {{"test.subtract", {}, {}, {}, {}}}, true};
+    try {
+        export_processed(session, missing, inputs, registry);
+        throw std::runtime_error("A missing reference recording was accepted");
+    } catch (const Error& error) {
+        require(error.code() == ErrorCode::invalid_argument, "Wrong error for a missing reference recording");
+    }
+    inputs.plugin_reference = input;
+    export_processed(session, missing, inputs, registry);
+    require(session.document.processed_excerpts.size() == 2 && session.document.processed_excerpts[1].chain.at(0).reference,
+        "Processed excerpts were not recorded");
+    save_project(session, work / "plugins.json");
+    auto restored = empty_session(work);
+    open_case(restored, work / "plugins.json");
+    const auto replay = replay_case(restored.document, restored.directory, nullptr, &registry);
+    for (const auto& file : replay.files) {
+        if (file.status != CaseFileStatus::verified) std::cerr << "file " << file.id << ": " << file.detail << std::endl;
+    }
+    for (const auto& item : replay.analyses) {
+        if (item.status != CaseReplayStatus::matched) std::cerr << item.id << " (" << item.analyzer << "): " << item.detail << std::endl;
+    }
+    require(replay.matches_recorded, "Plugin results of the session did not replay");
+}
+
 void roundtrip(const fs::path& work) {
     fs::create_directories(work / "cases");
     const auto input = work / "original.wav";
@@ -174,6 +291,7 @@ int main(int argc, char** argv) {
         require(argc == 2, "Expected a test directory");
         const auto work = fs::absolute(fs::path(argv[1]) / unique_id());
         roundtrip(work);
+        plugins(work / "plugins");
         std::cout << "Session, replay, analysis, playback buffer and export verified\n";
         return 0;
     } catch (const std::exception& error) {
