@@ -11,7 +11,7 @@ add_library(cy_audio_lab_app_session STATIC src/session.cpp src/listening.cpp sr
 target_link_libraries(cy_audio_lab_app_session PUBLIC CyAudioLab::UI CyAudioLab::Tools PRIVATE CyTools::Communication)
 target_include_directories(cy_audio_lab_app_session PUBLIC src PRIVATE "${CYAUDIOLAB_JSON_INCLUDE_DIR}")
 
-add_executable(CyAudioLab WIN32 MACOSX_BUNDLE src/main.cpp
+add_executable(CyAudioLab WIN32 MACOSX_BUNDLE src/main.cpp src/updater.cpp
     "${CYAUDIOLAB_IMGUI_SDL_DIR}/imgui_impl_sdl3.cpp"
     "${CYAUDIOLAB_IMGUI_SDL_DIR}/imgui_impl_sdlrenderer3.cpp")
 target_include_directories(CyAudioLab PRIVATE "${CYAUDIOLAB_IMGUI_SDL_DIR}" "${CYAUDIOLAB_JSON_INCLUDE_DIR}")

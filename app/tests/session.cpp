@@ -203,6 +203,13 @@ void roundtrip(const fs::path& work) {
         load_view(view, {ui::Tool::signal_preview, view.stream, FrameRange{2000, 9000}, {}, {1024, 256}, {}});
         require(view.signal && view.signal->coverage.begin == 2000 && view.signal->coverage.end == 9000
             && view.document.analyses.empty() && view.document.history.empty(), "Detailed view was recorded or misplaced");
+        require(view.signal->samples.size() == 7000 && view.signal->samples.at(4) == 12000.0F / 32768,
+            "Zoom did not retain the original PCM samples at the selected offset");
+        const auto detail = ui::refine_spectrogram(*view.signal, {{8900, 9000}, 4});
+        require(detail.spectrogram_hop == 4 && detail.spectrogram_starts.size() == 25
+            && detail.spectrogram_starts.front() == 8900 && detail.spectrogram_starts.back() == 8996
+            && detail.spectrogram_bin_hz == view.signal->spectrogram_bin_hz,
+            "Spectrogram zoom lost its time positions or changed the frequency grid near the end of the view");
         bool rejected = false;
         try { load_view(view, {ui::Tool::signal_preview, view.stream, FrameRange{5000, 5000}, {}, {}, {}}); }
         catch (const Error& error) { rejected = error.code() == ErrorCode::invalid_argument; }
@@ -212,7 +219,8 @@ void roundtrip(const fs::path& work) {
         FrameRange{400, 8000}, {}, {256, 128}, {}};
     const ModelStore store(work / "models");
     analyze(session, selection, {}, store);
-    require(session.document.analyses.size() == 3 && session.signal->coverage.begin == 400, "Preview was not recorded");
+    require(session.document.analyses.size() == 3 && session.signal->coverage.begin == 400 && session.signal->samples.size() == 7600,
+        "Recorded preview did not retain its decoded samples");
     selection.tool = ui::Tool::channel_stats;
     analyze(session, selection, {}, store);
     selection.tool = ui::Tool::filtered_excerpt;

@@ -262,6 +262,32 @@ void gesture(SignalDisplay display) {
     }
 }
 
+void zoom(SignalDisplay display, const AudioBuffer& audio) {
+    set_waveform_samples(display, {audio.interleaved.begin() + display.coverage.begin, audio.interleaved.begin() + display.coverage.end});
+    SignalState state;
+    {
+        const Frame frame;
+        require(!draw_signal("zoom", state, display).spectrogram_request,
+            "Signal widget requested background work from an inactive host");
+    }
+    state.waveform.view = {1'000.0 / audio.sample_rate, 1'200.0 / audio.sample_rate};
+    std::optional<SpectrogramRequest> request;
+    {
+        const Frame frame;
+        request = draw_signal("zoom", state, display, {}, {}, {}, nullptr, true).spectrogram_request;
+    }
+    require(request && request->hop_size == 1 && request->frames.begin <= 1000 && request->frames.end >= 1200,
+        "Close zoom did not request the visible frames at a finer hop");
+    const auto detail = refine_spectrogram(display, *request);
+    {
+        const Frame frame;
+        require(!draw_signal("zoom", state, display, {}, {}, {}, &detail, true).spectrogram_request,
+            "Render requested a refinement it already has");
+        require(state.waveform.view.min == 1'000.0 / audio.sample_rate && state.waveform.view.max == 1'200.0 / audio.sample_rate,
+            "Refinement reset the waveform zoom");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -275,10 +301,12 @@ int main() {
         int height = 0;
         ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
         register_translations();
-        const auto signal = prepare(tone());
+        const auto audio = tone();
+        const auto signal = prepare(audio);
         render_panels(signal);
         gesture(signal);
         host_requests();
+        zoom(signal, audio);
         std::cout << "Embedded panels, five themes, two locales and timeline gestures verified\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

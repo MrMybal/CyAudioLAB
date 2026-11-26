@@ -59,6 +59,7 @@ void draw_audio_panel(const audio_ui::WorkbenchData& data) {
 | `SaveAnnotation` | Attribuer un identifiant à une nouvelle annotation ou remplacer celle ayant déjà cet identifiant. Publier le dossier mis à jour dans le prochain instantané. |
 | `DeleteAnnotation` | Retirer l’annotation désignée du dossier et publier le dossier mis à jour. |
 | `ViewRequest` | Préparer, sans rien inscrire dans le dossier, un nouveau `SignalDisplay` couvrant la plage demandée. |
+| `SpectrogramRequest` | Calculer `refine_spectrogram()` sur un fil de travail et publier le résultat dans `WorkbenchData::spectrogram_detail` tant que l’aperçu d’origine est actif. |
 | `PlaybackSettings` | Appliquer à la lecture en cours la boucle et la vitesse de `ListeningOptions`. |
 | `EditCase` | Remplacer le titre, `CaseInformation` et `ReportSettings` du dossier, sans invalider le rejeu. |
 | `PluginAnalysis` | Exécuter un plugin d’analyse de `WorkbenchData::plugins` avec `record_case_plugin_analysis()`. Avec `reference_recording`, l’hôte fournit l’enregistrement choisi pour `ToolInput::plugin_reference` comme `run.reference`. |
@@ -66,6 +67,8 @@ void draw_audio_panel(const audio_ui::WorkbenchData& data) {
 | `ChooseInput` | Afficher le sélecteur du fichier complémentaire demandé ou l’effacer, puis le fournir dans `WorkbenchData::inputs`. |
 
 Le navigateur de la page Signal utilise `WorkbenchData::overview`, une enveloppe de toute la piste que `OverviewBuilder` construit pendant un décodage sans dépasser son budget de points. Pour l’aperçu, calculer la forme d’onde, le spectre et le spectrogramme avec Core, puis appeler `prepare_signal_display()` hors du rendu. Les graphiques utilisent les mesures d’une plage et d’une sélection de canaux. Un nouvel aperçu peut couvrir une plage plus fine après un zoom ou une sélection. La forme d’onde et le spectrogramme partagent la navigation temporelle et le curseur de lecture. Le spectre logarithmique commence au premier bin positif. La taille des données de spectrogramme dépend de la plage et du pas FFT choisis par l’hôte.
+
+Pour le zoom à l’échantillon, joindre le PCM mono de la plage avec `set_waveform_samples()`. Un hôte qui traite `SpectrogramRequest` active `WorkbenchData::refine_spectrogram_on_zoom`. Le spectrogramme interactif conserve la fenêtre FFT et resserre le pas entre fenêtres sur la zone visible.
 
 Pour les travaux longs, utiliser `with_operation_control()` sur le fil de travail. `Progress::snapshot()` copie l’événement et son identifiant afin que l’hôte puisse transmettre le dernier état au fil d’interface. Le statut et les diagnostics du rejeu proviennent de `CaseReplayReport`, avec les empreintes attendues et observées, les valeurs comparées et la tolérance.
 

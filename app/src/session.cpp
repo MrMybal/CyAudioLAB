@@ -96,7 +96,7 @@ MonoAudio read_mono(const fs::path& path, int stream, ChannelSelection channel,
     return {std::move(audio), *result};
 }
 
-std::shared_ptr<const ui::SignalDisplay> make_preview(const AudioBuffer& audio, std::uint64_t begin,
+std::shared_ptr<const ui::SignalDisplay> make_preview(AudioBuffer audio, std::uint64_t begin,
     const FourierOptions& fft) {
     const auto samples = audio.view().frame_count();
     if (samples == 0) return {};
@@ -113,8 +113,9 @@ std::shared_ptr<const ui::SignalDisplay> make_preview(const AudioBuffer& audio, 
         point.frames.end += begin;
     }
     for (auto& frame : matrix.window_start_frames) frame += begin;
-    return std::make_shared<ui::SignalDisplay>(ui::prepare_signal_display(audio.sample_rate, {begin, begin + samples},
-        points, &bins, &matrix));
+    auto display = ui::prepare_signal_display(audio.sample_rate, {begin, begin + samples}, points, &bins, &matrix);
+    ui::set_waveform_samples(display, std::move(audio.interleaved));
+    return std::make_shared<ui::SignalDisplay>(std::move(display));
 }
 
 std::optional<std::uint64_t> count_frames(Session& session) {
@@ -263,7 +264,7 @@ void select_source(Session& session, std::size_t index, std::optional<int> strea
         return true;
     }, {wanted, {}});
     preview.sample_rate = decoded.track.sample_rate;
-    session.signal = make_preview(preview, 0, {1024, 512});
+    session.signal = make_preview(std::move(preview), 0, {1024, 512});
     session.overview = std::make_shared<ui::SignalOverview>(overview.finish());
     session.active = index;
     session.stream = wanted;
@@ -376,8 +377,8 @@ void load_view(Session& session, const ui::AnalysisRequest& request) {
     const auto needed = (length * bins + budget - 1) / budget;
     if (needed > fft.hop_size) fft.hop_size = static_cast<std::size_t>(std::min<std::uint64_t>(needed, fft.window_size));
     source.path = session.directory / source.path;
-    const auto audio = read_mono(source.path, request.stream_index, request.channel, frames.begin, frames.end);
-    session.signal = make_preview(audio.buffer, frames.begin, fft);
+    auto audio = read_mono(source.path, request.stream_index, request.channel, frames.begin, frames.end);
+    session.signal = make_preview(std::move(audio.buffer), frames.begin, fft);
 }
 
 void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs& inputs, const ModelStore& models) {
@@ -419,8 +420,11 @@ void analyze(Session& session, ui::AnalysisRequest request, const AnalysisInputs
         auto matrix = record_case_analysis(document, directory, selected, "spectrogram-" + id, SpectrogramSettings{fft});
         const auto& spec = std::get<Spectrum>(freq.measurements);
         const auto rate = static_cast<int>(std::lround(spec.bin_width_hz * fft.window_size));
-        session.signal = std::make_shared<ui::SignalDisplay>(ui::prepare_signal_display(rate, selected.frames,
-            std::get<std::vector<WaveformPoint>>(wave.measurements), &spec, &std::get<Spectrogram>(matrix.measurements)));
+        auto display = ui::prepare_signal_display(rate, selected.frames, std::get<std::vector<WaveformPoint>>(wave.measurements),
+            &spec, &std::get<Spectrogram>(matrix.measurements));
+        auto pcm = read_mono(directory / source.path, selected.stream_index, selected.channel, selected.frames.begin, selected.frames.end);
+        ui::set_waveform_samples(display, std::move(pcm.buffer.interleaved));
+        session.signal = std::make_shared<ui::SignalDisplay>(std::move(display));
         session.document.analyses.push_back(std::move(wave));
         session.document.analyses.push_back(std::move(freq));
         session.document.analyses.push_back(std::move(matrix));

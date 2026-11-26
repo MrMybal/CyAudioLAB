@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "updater.hpp"
 
 #include <cy_audio_lab_tools/tools.hpp>
 
@@ -77,6 +78,10 @@ void translations() {
         {"Export replay JSON…", "Exporter le rejeu en JSON…"}, {"Analysis", "Analyse"},
         {"Settings", "Réglages"}, {"Activity log", "Journal d’activité"},
         {"User manual", "Manuel d’utilisation"}, {"Keyboard shortcuts", "Raccourcis clavier"}, {"About CyAudioLab", "À propos de CyAudioLab"},
+        {"Check for updates…", "Rechercher des mises à jour…"}, {"Update available", "Mise à jour disponible"},
+        {"Updated from version", "Mis à jour depuis la version"},
+        {"Could not open the CyInstaller window.", "Impossible d’ouvrir la fenêtre CyInstaller."},
+        {"CyInstaller", "CyInstaller"},
         {"INVESTIGATION", "INVESTIGATION"}, {"APPLICATION", "APPLICATION"},
         {"Appearance", "Apparence"}, {"Density", "Densité"}, {"Compact", "Compacte"}, {"Comfortable", "Confortable"},
         {"Amber night", "Nuit ambrée"}, {"Mid grey", "Gris moyen"}, {"Light grey", "Gris clair"}, {"Violet", "Violet"}, {"Navy", "Marine"},
@@ -181,6 +186,8 @@ void open_location(const fs::path& path) {
 
 struct WorkResult {
     std::shared_ptr<const app::Session> session;
+    std::shared_ptr<const ui::SignalDisplay> detail_source;
+    std::shared_ptr<const ui::SignalDisplay> spectrogram_detail;
     std::optional<app::Playback> playback;
     std::optional<app::Catalog> catalog;
     std::string error;
@@ -371,6 +378,7 @@ public:
 
     bool ready() const { return !jobs_.busy(); }
     bool closing() const { return close_; }
+    void installer_notice(const std::string& message) { append_log(message); }
     const app::Session& session() const { return *session_; }
     const std::string& error() const { return error_; }
     void smoke_measure() {
@@ -390,6 +398,21 @@ public:
     void smoke_view() {
         const auto frames = session_->frames.value_or(0);
         handle(ui::ViewRequest{{ui::Tool::signal_preview, session_->stream, audio::FrameRange{frames / 2, frames}, {}, {}, {}}});
+    }
+    void smoke_zoom() {
+        show_page(ui::Page::signal);
+        const auto& signal = *session_->signal;
+        const auto length = signal.coverage.end - signal.coverage.begin;
+        const auto centre = signal.coverage.begin + length / 2;
+        const auto span = std::min<std::uint64_t>(length / 2, signal.sample_rate / 40);
+        workbench_.signal.waveform.view = {static_cast<double>(centre) / signal.sample_rate,
+            static_cast<double>(centre + span) / signal.sample_rate};
+    }
+    bool smoke_zoom_ready() const {
+        const auto& signal = *session_->signal;
+        const auto frames = workbench_.signal.waveform.view.span() * signal.sample_rate;
+        return spectrogram_detail_ && spectrogram_detail_->spectrogram_hop < signal.spectrogram_hop
+            && spectrogram_detail_->coverage.end - spectrogram_detail_->coverage.begin <= 3 * (frames + 2);
     }
     // Three analyses requested at once: the first runs, the others wait in the queue.
     void smoke_queue() {
@@ -424,6 +447,9 @@ public:
     }
 
     void update() {
+        if (auto result = spectrogram_jobs_.poll(); result && result->detail_source == session_->signal) {
+            spectrogram_detail_ = std::move(result->spectrogram_detail);
+        }
         if (auto result = jobs_.poll()) {
             if (!result->error.empty()) {
                 continuation_.reset();
@@ -436,6 +462,10 @@ public:
                 cyui::notify(tr("Cancelled").c_str());
             } else {
                 if (result->session) {
+                    if (session_->signal != result->session->signal) {
+                        spectrogram_jobs_.cancel();
+                        spectrogram_detail_.reset();
+                    }
                     if (session_->revision != result->session->revision) {
                         player_.stop();
                         playhead_.reset();
@@ -482,7 +512,7 @@ public:
     }
 
     // The whole window: menus, command bar, status bar, navigation and the current page.
-    void draw(float dpi) {
+    void draw(float dpi, app::Updater& updater) {
         const auto progress = jobs_.progress();
         const auto available_tools = tools();
         const auto* source = session_->source();
@@ -511,10 +541,12 @@ public:
         data.queued = queue_.size();
         data.case_path = case_path;
         data.plugins = plugins_.get();
+        data.spectrogram_detail = spectrogram_detail_.get();
+        data.refine_spectrogram_on_zoom = !spectrogram_jobs_.busy();
 
         const auto page_before = workbench_.page;
         shortcuts(data);
-        menu_bar(data);
+        menu_bar(data, updater);
         if (cyui::beginTopBar("##commands")) dispatch(ui::draw_command_bar("commands", workbench_, data));
         cyui::endTopBar();
         status_bar(data);
@@ -574,6 +606,8 @@ private:
     bool show_shortcuts_{};
     bool show_about_{};
     Jobs jobs_;
+    Jobs spectrogram_jobs_;
+    std::shared_ptr<const ui::SignalDisplay> spectrogram_detail_;
 
     std::vector<ui::Tool> tools() const {
         std::vector<ui::Tool> result;
@@ -795,6 +829,16 @@ private:
         run([selection = request.selection](auto& session) { app::load_view(session, selection); }, {}, true);
     }
 
+    void handle(const ui::SpectrogramRequest& request) {
+        if (!session_->signal) return;
+        spectrogram_jobs_.start([source = session_->signal, request] {
+            WorkResult result;
+            result.detail_source = source;
+            result.spectrogram_detail = std::make_shared<ui::SignalDisplay>(ui::refine_spectrogram(*source, request));
+            return result;
+        });
+    }
+
     void handle(ui::ChooseInput request) {
         auto& file = request.input == ui::ToolInput::comparison ? inputs_.comparison
             : request.input == ui::ToolInput::enf_reference ? inputs_.enf_reference
@@ -899,7 +943,7 @@ private:
         }
     }
 
-    void menu_bar(const ui::WorkbenchData& data) {
+    void menu_bar(const ui::WorkbenchData& data, app::Updater& updater) {
         if (!ImGui::BeginMainMenuBar()) return;
         const bool busy = data.busy;
         if (ImGui::BeginMenu(label("File").c_str())) {
@@ -957,6 +1001,8 @@ private:
         if (ImGui::BeginMenu(label("Help").c_str())) {
             if (ImGui::MenuItem(label("User manual").c_str(), "F1")) open_manual();
             if (ImGui::MenuItem(label("Keyboard shortcuts").c_str())) show_shortcuts_ = true;
+            if (ImGui::MenuItem(label("Check for updates…").c_str(), nullptr, false, updater.installed() && !updater.busy())
+                && !updater.open_window(false, preferences_.language)) fail(tr("Could not open the CyInstaller window."));
             ImGui::Separator();
             if (ImGui::MenuItem(label("About CyAudioLab").c_str())) show_about_ = true;
             ImGui::EndMenu();
@@ -1323,6 +1369,7 @@ struct DesktopArgs {
     fs::path capture;
     bool smoke{};
     std::optional<int> capture_page;
+    std::string updated_from;
 };
 
 DesktopArgs parse_arguments(int argc, char** argv) {
@@ -1332,6 +1379,7 @@ DesktopArgs parse_arguments(int argc, char** argv) {
         if (token == "--data-dir" && i + 1 < argc) args.data = make_path(argv[++i]);
         else if (token == "--capture" && i + 1 < argc) args.capture = make_path(argv[++i]);
         else if (token == "--capture-page" && i + 1 < argc) args.capture_page = std::clamp(std::atoi(argv[++i]), 0, 4);
+        else if (token == "--cy-updated-from" && i + 1 < argc) args.updated_from = argv[++i];
         else if (token == "--smoke-test") args.smoke = true;
         else if (token.starts_with("-") || !args.input.empty()) throw std::runtime_error("Invalid command line");
         else args.input = make_path(token);
@@ -1342,6 +1390,7 @@ DesktopArgs parse_arguments(int argc, char** argv) {
 int desktop(DesktopArgs args) {
     if (!SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(SDL_GetError());
     struct SDLGuard { ~SDLGuard() { SDL_Quit(); } } sdl;
+    app::Updater updater(args.data);
     const bool audio_output = SDL_InitSubSystem(SDL_INIT_AUDIO);
     if (args.data.empty()) {
         std::unique_ptr<char, decltype(&SDL_free)> pref(SDL_GetPrefPath("CyLabs", "CyAudioLab"), SDL_free);
@@ -1350,6 +1399,9 @@ int desktop(DesktopArgs args) {
     }
     fs::create_directories(args.data / "settings");
     fs::create_directories(args.data / "logs");
+    const auto preferences = read_preferences(args.data / "settings" / "ui-preferences.json");
+    const auto startup = updater.startup();
+    if (startup.code == 103 && updater.open_window(true, preferences.language)) return 0;
     const auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (args.smoke ? SDL_WINDOW_HIDDEN : 0);
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(SDL_CreateWindow("CyAudioLab", 1480, 920, flags), SDL_DestroyWindow);
     if (!window) throw std::runtime_error(SDL_GetError());
@@ -1371,7 +1423,6 @@ int desktop(DesktopArgs args) {
     } gui{imgui};
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    const auto preferences = read_preferences(args.data / "settings" / "ui-preferences.json");
     auto dpi = SDL_GetWindowDisplayScale(window.get());
     if (dpi <= 0) dpi = 1;
     translations();
@@ -1382,6 +1433,8 @@ int desktop(DesktopArgs args) {
     gui.renderer = ImGui_ImplSDLRenderer3_Init(renderer.get());
     if (!gui.renderer) throw std::runtime_error("Cannot initialize ImGui SDL3 renderer");
     Application app(window.get(), fs::absolute(args.data), preferences, audio_output);
+    if (startup.code != 0) app.installer_notice("CyInstaller · " + startup.detail);
+    bool first_frame = true;
 
     int smoke_phase = 0;
     int capture_frames = 0;
@@ -1400,6 +1453,15 @@ int desktop(DesktopArgs args) {
             if (event.type == SDL_EVENT_DROP_FILE && app.ready()) app.open(make_path(event.drop.data));
         }
         app.update();
+        if (auto result = updater.poll()) {
+            if (result->code == 100 || result->code == 102) {
+                const auto message = tr("Update available") + " · " + result->version;
+                app.installer_notice(message);
+                cyui::notify(message.c_str());
+            } else if (result->code != 0) {
+                app.installer_notice("CyInstaller · " + result->detail);
+            }
+        }
         if (!args.input.empty() && app.ready()) {
             app.open(args.input);
             args.input.clear();
@@ -1439,9 +1501,12 @@ int desktop(DesktopArgs args) {
                 if (document.plugin_analyses.size() != 1 || document.processed_excerpts.size() != 1) {
                     throw std::runtime_error("Desktop plugin analysis or processed export did not run");
                 }
+                app.smoke_zoom();
+                ++smoke_phase;
+            } else if (smoke_phase == 7 && app.smoke_zoom_ready()) {
                 if (args.capture_page) app.show_page(static_cast<ui::Page>(*args.capture_page));
                 ++smoke_phase;
-            } else if (smoke_phase == 7 && ++capture_frames > 3) {
+            } else if (smoke_phase == 8 && !updater.busy() && ++capture_frames > 3) {
                 smoke_complete = true;
             }
         }
@@ -1450,7 +1515,7 @@ int desktop(DesktopArgs args) {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        app.draw(dpi);
+        app.draw(dpi, updater);
         cyui::renderNotifications();
         ImGui::Render();
         const auto color = ImGui::ColorConvertU32ToFloat4(cyui::palette().bg0);
@@ -1462,6 +1527,11 @@ int desktop(DesktopArgs args) {
             if (!image || !SDL_SaveBMP(image.get(), path_text(args.capture).c_str())) throw std::runtime_error(SDL_GetError());
         }
         if (!SDL_RenderPresent(renderer.get())) throw std::runtime_error(SDL_GetError());
+        if (first_frame) {
+            first_frame = false;
+            if (startup.code == 0) updater.ready(!args.smoke);
+            if (!args.updated_from.empty()) app.installer_notice(tr("Updated from version") + " " + args.updated_from);
+        }
         if (smoke_complete) return 0;
         if (args.smoke) SDL_Delay(10);
     }

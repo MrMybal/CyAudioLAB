@@ -98,6 +98,11 @@ struct SaveAnnotation { Annotation value; }; // An empty id requests a new host-
 struct DeleteAnnotation { std::string id; };
 // Loads a detailed, unrecorded display of a range. Reply with a new SignalDisplay.
 struct ViewRequest { AnalysisRequest selection; };
+// Refines the interactive spectrogram with the same FFT settings and a smaller hop.
+struct SpectrogramRequest {
+    FrameRange frames; // Window start frames to display, inclusive/exclusive.
+    std::size_t hop_size{};
+};
 // Show the host's file dialog for an input, or clear it.
 struct ChooseInput { ToolInput input{}; bool clear{}; };
 // Runs an analysis plugin and records its result. When reference_recording is set, the host supplies the
@@ -106,7 +111,7 @@ struct PluginAnalysis { AnalysisRequest selection; PluginRun run; bool reference
 // Runs a processing chain on the selection and records the resulting mono WAV in the case.
 struct ExportProcessed { AnalysisRequest selection; std::vector<PluginRun> chain; bool reference_recording{}; };
 using Request = std::variant<FileAction, SelectSource, SelectStream, Seek, Audition, AnalysisRequest, SaveAnnotation,
-    DeleteAnnotation, ViewRequest, ChooseInput, PlaybackSettings, EditCase, PluginAnalysis, ExportProcessed>;
+    DeleteAnnotation, ViewRequest, ChooseInput, PlaybackSettings, EditCase, PluginAnalysis, ExportProcessed, SpectrogramRequest>;
 
 struct Progress {
     OperationStage stage{};
@@ -132,6 +137,9 @@ struct SignalDisplay {
     std::size_t spectrogram_bins{};
     double spectrogram_bin_hz{};
     std::size_t spectrogram_hop{};
+    FourierOptions spectrogram_settings;
+    std::vector<float> samples; // Optional decoded mono samples, one per frame in coverage.
+    std::vector<cyui::Peak> sample_blocks;
 };
 
 // Adapts already computed Core measurements. Call when results change, outside the draw loop.
@@ -139,6 +147,11 @@ struct SignalDisplay {
 [[nodiscard]] SignalDisplay prepare_signal_display(int sample_rate, FrameRange coverage,
     std::span<const WaveformPoint> waveform = {}, const Spectrum* spectrum = nullptr,
     const Spectrogram* spectrogram = nullptr);
+
+// Attach the selected PCM channel or mix to enable sample-level zoom. Prepare off the render thread.
+void set_waveform_samples(SignalDisplay& display, std::vector<float> mono);
+// Compute a temporary display from the cached samples. Publish it beside its originating display.
+[[nodiscard]] SignalDisplay refine_spectrogram(const SignalDisplay& display, const SpectrogramRequest& request);
 
 // Min/max envelope of a complete track, used as a navigator. Peaks are uniform blocks of frames_per_point.
 struct SignalOverview {
@@ -192,6 +205,9 @@ struct SignalState {
     bool region_tool{};
     std::vector<TimeFrequencyRegion> regions;
     std::optional<cyui::Point> region_anchor; // Drag in progress: time (s) and frequency (Hz).
+    const SignalDisplay* detail_source{}; // Identity only. A new base display invalidates previous requests.
+    std::optional<SpectrogramRequest> last_detail_request;
+    double detail_after{};
 };
 
 // A frequency track drawn over the spectrogram, in track seconds and Hz. NaN marks a gap.
@@ -206,12 +222,14 @@ struct SignalInteraction {
     bool selection_cleared{};
     std::optional<std::size_t> marker; // Index of a clicked marker.
     std::optional<TimeFrequencyRegion> region; // A region the user has just drawn.
+    std::optional<SpectrogramRequest> spectrogram_request;
 };
 
 // Draws into the current ImGui window. The optional playhead uses decoded frames.
 [[nodiscard]] SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDisplay& display,
     std::optional<std::uint64_t> playhead = {}, std::span<const Marker> markers = {},
-    std::span<const TrackOverlay> tracks = {});
+    std::span<const TrackOverlay> tracks = {}, const SignalDisplay* spectrogram_detail = nullptr,
+    bool request_spectrogram_detail = false);
 
 struct ToolInputs {
     std::filesystem::path comparison;
@@ -243,6 +261,8 @@ struct WorkbenchData {
     std::size_t queued{}; // Requests waiting behind the current task.
     std::string_view case_path; // Saved manifest, empty for an unsaved case.
     const PluginRegistry* plugins{}; // Analysis and processing plugins offered by the host.
+    const SignalDisplay* spectrogram_detail{};
+    bool refine_spectrogram_on_zoom{}; // Host handles SpectrogramRequest and publishes the detail above.
 };
 
 enum class Page { overview, signal, results, annotations, integrity };

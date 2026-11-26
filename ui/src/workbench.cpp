@@ -1127,7 +1127,8 @@ void signal_views(WorkbenchState& state, const WorkbenchData& data, const AudioT
             ? cyui::Range{state.frames.begin / rate, state.frames.end / rate} : cyui::Range{0, 0};
     }
     const auto tracks = detail::overlay_tracks(state, data);
-    const auto result = draw_signal("signal", state.signal, *data.signal, data.playhead, markers, tracks);
+    const auto result = draw_signal("signal", state.signal, *data.signal, data.playhead, markers, tracks,
+        data.spectrogram_detail, data.refine_spectrogram_on_zoom && !data.busy && requests.empty());
     if (result.region) state.signal.regions.push_back(*result.region);
     if (result.seek) requests.emplace_back(Seek{track.stream_index, *result.seek});
     if (result.selection && result.selection->begin < result.selection->end) {
@@ -1146,6 +1147,7 @@ void signal_views(WorkbenchState& state, const WorkbenchData& data, const AudioT
         }
         requests.emplace_back(Seek{track.stream_index, marker.frames.begin});
     }
+    if (result.spectrogram_request) requests.emplace_back(*result.spectrogram_request);
 }
 
 void signal_page(WorkbenchState& state, const WorkbenchData& data, std::vector<Request>& requests) {

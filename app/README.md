@@ -29,4 +29,22 @@ cmake --install build/desktop --config Release --component Desktop --prefix buil
 
 Utiliser SDL3 ≥ 3.2, le SDK natif CyToolsCommunication ≥ 0.14 de CyToolsCore et une configuration CyUI compatible avec les backends SDL3 de son checkout. Dans le projet CyToolsCore, le guide `Docs/NativeCommunication.md` décrit la compilation du SDK natif et de sa dépendance CyMCPSDK. L’application intègre les plugins de `CyAudioLab::Tools`, compilés avec CyDSP ≥ 0.4.6, et charge au démarrage les bibliothèques des dossiers `plugins` (à côté de l’exécutable et dans les données utilisateur, voir le [guide des plugins](../docs/plugins.fr.md)). Les options Core `CYAUDIOLAB_ENABLE_ONNX` et `CYAUDIOLAB_ENABLE_C2PA` activent les outils facultatifs. Sous Windows, le build place les DLL nécessaires à côté de l’exécutable.
 
+## Installateur et mises à jour Windows
+
+Le manifeste [CyInstaller](../.cyinstaller/cyinstaller.json) déclare `mrmybal.cyaudiolab` pour une installation Windows x64 par utilisateur. Les dossiers de travail, les préférences, les modèles et les plugins utilisateur restent dans `%APPDATA%\CyLabs\CyAudioLab`. Les dossiers exportés et les enregistrements d’origine restent à l’emplacement choisi dans l’application.
+
+Dans un terminal de compilation MSVC x64, lancez depuis la racine du dépôt après avoir configuré le build Desktop. Utilisez les deux exécutables CyInstaller issus de la même compilation et placés dans le même dossier.
+
+```powershell
+.\scripts\package-windows.ps1 -BuildDir build/desktop `
+    -CyInstall D:/_Project/CyInstaller/build/bin/Release/cyinstall.exe `
+    -Output build/dist/cyinstaller
+```
+
+Le script installe le composant Desktop dans un dossier de préparation, puis génère l’installateur hors ligne, le paquet Windows x64, le moteur, `update.json`, sa signature et les sommes SHA-256. Il reprend la version du build CMake et son entrée dans [CHANGELOG.md](../CHANGELOG.md). Pour une nouvelle version, fournissez `-Previous` avec le `update.json` précédent. `-Key` désigne le fichier privé de signature, stocké hors du dépôt et correspondant à la clé publique du manifeste. Par défaut, le script le cherche sous `%LOCALAPPDATA%\CyLabs\Signing\CyAudioLab`.
+
+Dans une installation CyInstaller, **Aide → Rechercher des mises à jour** ouvre la fenêtre du moteur. Elle permet de consulter la version, de télécharger la mise à jour puis de l’appliquer après la fermeture normale de CyAudioLab. L’application confirme son démarrage après la première image et journalise la version précédente lors d’une relance. Les recherches automatiques suivent la configuration CyInstaller.
+
+Pour la distribution en ligne, publiez ensemble les fichiers générés dans le dépôt de distribution `MrMybal/CyAudioLAB`, avec un accès en lecture sans jeton. L’option `-WebSetup` génère aussi un installateur qui télécharge la release publiée. L’installateur hors ligne contient le paquet applicatif et demande le redistribuable Visual C++ x64 si celui-ci manque sur le poste.
+
 Dans une application existante, intégrer uniquement `CyAudioLab::Core` ou ajouter `CyAudioLab::UI` selon le [guide du module](../ui/README.md).

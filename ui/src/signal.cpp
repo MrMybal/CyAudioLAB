@@ -1,6 +1,7 @@
 #include "panels.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -10,6 +11,9 @@ namespace {
 
 constexpr double display_floor = -160;
 constexpr float spectrogram_legend_width = 76.0F;
+constexpr std::size_t waveform_block_size = 64;
+constexpr std::size_t max_detail_values = 1'048'576;
+constexpr std::size_t max_detail_windows = 768;
 
 double seconds(std::uint64_t frame, int rate) {
     return static_cast<double>(frame) / rate;
@@ -61,7 +65,11 @@ std::string tick_text(double time, double step) {
         else std::snprintf(text, sizeof(text), "%02lld:%02lld", whole / 60, whole % 60);
         return text;
     }
-    return format_time(time);
+    if (step >= 0.001) return format_time(time);
+    const auto digits = static_cast<int>(std::clamp(std::ceil(-std::log10(step)), 4.0, 9.0));
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.*f s", digits, time);
+    return text;
 }
 
 // Time ticks under a time view, aligned with the views above it.
@@ -75,19 +83,104 @@ void time_ruler(cyui::Range view, float width) {
     const ImVec2 max{origin.x + width, origin.y + height};
     list->AddLine(origin, {max.x, origin.y}, p.line);
     const auto label_width = ImGui::CalcTextSize("00:00.000").x + cyui::dp(18);
-    const auto step = nice_step(view.span() * label_width / width);
+    auto step = nice_step(view.span() * label_width / width);
+    const auto precise_width = ImGui::CalcTextSize(tick_text(view.max, step).c_str()).x + cyui::dp(18);
+    if (precise_width > label_width) step = nice_step(view.span() * precise_width / width);
+    if (view.max + step == view.max) return;
     list->PushClipRect(origin, max, true);
     for (auto t = std::ceil(view.min / step) * step; t <= view.max; t += step) {
         const auto x = origin.x + static_cast<float>((t - view.min) / view.span()) * width;
         list->AddLine({x, origin.y}, {x, origin.y + cyui::dp(4)}, p.lineStrong);
         const auto text = tick_text(t, step);
-        list->AddText({x + cyui::dp(3), origin.y + cyui::dp(2)}, p.textDim, text.c_str());
+        const auto label_x = x + cyui::dp(3);
+        if (label_x + ImGui::CalcTextSize(text.c_str()).x <= max.x) {
+            list->AddText({label_x, origin.y + cyui::dp(2)}, p.textDim, text.c_str());
+        }
     }
     list->PopClipRect();
 }
 
 float view_x(double time, cyui::Range view, float left, float width) {
     return left + static_cast<float>((time - view.min) / view.span()) * width;
+}
+
+cyui::Peak sample_extrema(const SignalDisplay& display, std::size_t first, std::size_t last) {
+    cyui::Peak peak{display.samples[first], display.samples[first]};
+    while (first < last) {
+        cyui::Peak next{display.samples[first], display.samples[first]};
+        if (first % waveform_block_size == 0 && last - first >= waveform_block_size) {
+            next = display.sample_blocks[first / waveform_block_size];
+            first += waveform_block_size;
+        } else {
+            ++first;
+        }
+        peak.minimum = std::min(peak.minimum, next.minimum);
+        peak.maximum = std::max(peak.maximum, next.maximum);
+    }
+    return peak;
+}
+
+void draw_samples(const SignalDisplay& display, cyui::Range view, ImVec2 min, ImVec2 max,
+    std::optional<std::uint64_t> playhead) {
+    const auto width = max.x - min.x;
+    if (!view.valid() || width < 1) return;
+    const auto to_x = [&](std::uint64_t frame) { return view_x(seconds(frame, display.sample_rate), view, min.x, width); };
+    const auto mid = (min.y + max.y) / 2;
+    const auto to_y = [&](float sample) { return mid - std::clamp(sample, -1.F, 1.F) * (max.y - min.y) * 0.45F; };
+    const auto& palette = cyui::palette();
+    auto* list = ImGui::GetWindowDrawList();
+    list->PushClipRect(min, max, true);
+    list->AddLine({min.x, mid}, {max.x, mid}, palette.grid, cyui::dp(1));
+    const auto columns = static_cast<int>(std::clamp(width, 1.F, 8192.F));
+    const auto begin = display.coverage.begin;
+    if (view.span() * display.sample_rate <= columns) {
+        const auto first = frame_at(view.min, display, false) - begin;
+        const auto last = std::min<std::uint64_t>(frame_at(view.max, display, true) - begin + 1, display.samples.size());
+        std::vector<ImVec2> points;
+        points.reserve(static_cast<std::size_t>(last - first));
+        for (auto i = first; i < last; ++i) points.push_back({to_x(begin + i), to_y(display.samples[i])});
+        if (points.size() > 1) list->AddPolyline(points.data(), static_cast<int>(points.size()), palette.info, 0, cyui::dp(1));
+        if (view.span() * display.sample_rate < width / cyui::dp(8)) {
+            for (const auto point : points) list->AddCircleFilled(point, cyui::dp(2), palette.info, 8);
+        }
+    } else {
+        auto first = frame_at(view.min, display, true) - begin;
+        for (int i = 0; i < columns; ++i) {
+            const auto last = frame_at(view.min + (i + 1.0) / columns * view.span(), display, true) - begin;
+            if (last == first) continue;
+            const auto peak = sample_extrema(display, static_cast<std::size_t>(first), static_cast<std::size_t>(last));
+            const auto x = min.x + (i + 0.5F) / columns * width;
+            const auto top = to_y(peak.maximum);
+            list->AddLine({x, top}, {x, std::max(top + cyui::dp(1), to_y(peak.minimum))}, palette.info, cyui::dp(1));
+            first = last;
+        }
+    }
+    if (playhead && view.contains(seconds(*playhead, display.sample_rate))) {
+        const auto x = to_x(*playhead);
+        list->AddLine({x, min.y}, {x, max.y}, palette.accent, cyui::dp(2));
+    }
+    list->PopClipRect();
+}
+
+std::size_t detail_window_budget(const SignalDisplay& display) {
+    return std::min(max_detail_windows, max_detail_values / display.spectrogram_bins);
+}
+
+std::optional<SpectrogramRequest> plan_detail(const SignalDisplay& display, cyui::Range view, float width) {
+    if (display.samples.empty() || display.spectrogram_hop <= 1 || !display.spectrogram_bins || !view.valid()) return {};
+    const auto budget = detail_window_budget(display);
+    if (budget < 2) return {};
+    const FrameRange visible{frame_at(view.min, display, false), frame_at(view.max, display, true)};
+    if (visible.end <= visible.begin) return {};
+    const auto margin = (visible.end - visible.begin) / 2;
+    const FrameRange frames{visible.begin - std::min(margin, visible.begin - display.coverage.begin),
+        visible.end + std::min(margin, display.coverage.end - visible.end)};
+    const auto columns = std::clamp(width / cyui::dp(3), 32.F, 384.F);
+    const auto ideal = std::max<std::size_t>(1, static_cast<std::size_t>((visible.end - visible.begin) / columns));
+    const auto budget_hop = 1 + (frames.end - frames.begin - 1) / budget;
+    const auto hop = std::max(static_cast<std::size_t>(budget_hop), std::bit_floor(ideal));
+    if (hop > display.spectrogram_hop / 2) return {};
+    return SpectrogramRequest{frames, hop};
 }
 
 // Annotations and findings above the waveform; returns a clicked marker.
@@ -200,6 +293,7 @@ SignalDisplay prepare_signal_display(int sample_rate, FrameRange coverage, std::
         result.spectrogram_bins = bins;
         result.spectrogram_bin_hz = spectrogram->bin_width_hz;
         result.spectrogram_hop = hop;
+        result.spectrogram_settings = spectrogram->settings;
         result.spectrogram_db.reserve(spectrogram->bins.size());
         for (const auto value : spectrogram->bins) {
             result.spectrogram_db.push_back(static_cast<float>(level_db(value, spectrogram->scale)));
@@ -208,15 +302,55 @@ SignalDisplay prepare_signal_display(int sample_rate, FrameRange coverage, std::
     return result;
 }
 
+void set_waveform_samples(SignalDisplay& display, std::vector<float> mono) {
+    require(mono.size() == display.coverage.end - display.coverage.begin && !mono.empty(),
+        "PCM samples must match the display coverage");
+    std::vector<cyui::Peak> blocks;
+    blocks.reserve(1 + (mono.size() - 1) / waveform_block_size);
+    for (std::size_t first = 0; first < mono.size(); first += waveform_block_size) {
+        const auto last = first + std::min(waveform_block_size, mono.size() - first);
+        const auto [low, high] = std::minmax_element(mono.begin() + first, mono.begin() + last);
+        blocks.push_back({*low, *high});
+    }
+    display.samples = std::move(mono);
+    display.sample_blocks = std::move(blocks);
+}
+
+SignalDisplay refine_spectrogram(const SignalDisplay& display, const SpectrogramRequest& request) {
+    const auto& frames = request.frames;
+    require(frames.begin >= display.coverage.begin && frames.end <= display.coverage.end && frames.end > frames.begin
+        && !display.samples.empty() && display.spectrogram_bins && request.hop_size && request.hop_size < display.spectrogram_hop,
+        "Invalid spectrogram detail request");
+    auto settings = display.spectrogram_settings;
+    settings.hop_size = request.hop_size;
+    const auto windows = 1 + (frames.end - frames.begin - 1) / settings.hop_size;
+    require(windows <= detail_window_budget(display), "Spectrogram detail exceeds the display budget");
+    const auto length = static_cast<std::size_t>((windows - 1) * settings.hop_size) + settings.window_size;
+    auto samples = std::span<const float>(display.samples).subspan(static_cast<std::size_t>(frames.begin - display.coverage.begin));
+    std::vector<float> padded;
+    if (samples.size() < length) {
+        // At the end of the loaded PCM, the FFT still needs a complete window.
+        padded.assign(samples.begin(), samples.end());
+        padded.resize(length);
+        samples = padded;
+    } else {
+        samples = samples.first(length);
+    }
+    auto matrix = spectrogram({samples, display.sample_rate, 1}, settings);
+    for (auto& start : matrix.window_start_frames) start += frames.begin;
+    return prepare_signal_display(display.sample_rate, frames, {}, nullptr, &matrix);
+}
+
 SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDisplay& display,
-    std::optional<std::uint64_t> playhead, std::span<const Marker> markers, std::span<const TrackOverlay> tracks) {
+    std::optional<std::uint64_t> playhead, std::span<const Marker> markers, std::span<const TrackOverlay> tracks,
+    const SignalDisplay* spectrogram_detail, bool request_spectrogram_detail) {
     const cyui::ScopedID scope(id);
     SignalInteraction interaction;
     if (display.sample_rate <= 0 || display.coverage.begin >= display.coverage.end) return interaction;
     const auto rate = display.sample_rate;
     const cyui::Range time{seconds(display.coverage.begin, rate), seconds(display.coverage.end, rate)};
-    const auto window_count = display.spectrogram_starts.size();
-    const bool has_spectrogram = window_count && display.spectrogram_bins && state.show_spectrogram;
+    const bool has_waveform = !display.samples.empty() || !display.waveform.empty();
+    const bool has_spectrogram = !display.spectrogram_starts.empty() && display.spectrogram_bins && state.show_spectrogram;
     const bool show_legend = has_spectrogram && ImGui::GetContentRegionAvail().x > cyui::dp(150);
     const bool changed = state.coverage.begin != display.coverage.begin || state.coverage.end != display.coverage.end
         || state.sample_rate != rate;
@@ -228,17 +362,26 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
         state.spectrum = {{{0, 0}, true}, {{display_floor, 6}, false}};
         state.initialized = true;
     }
+    if (state.detail_source != &display) {
+        state.detail_source = &display;
+        state.last_detail_request.reset();
+        state.detail_after = 0;
+    }
     const auto legend = !show_legend ? 0.0F : state.legend_width >= 0 ? state.legend_width : cyui::dp(spectrogram_legend_width);
     const auto view_width = std::max(1.0F, ImGui::GetContentRegionAvail().x - legend);
     const std::span<const Marker> visible = state.show_markers ? markers : std::span<const Marker>{};
 
-    if (!display.waveform.empty()) {
+    if (has_waveform) {
         if (!visible.empty()) {
             if (const auto clicked = marker_lane(visible, state.waveform.view, rate, view_width)) interaction.marker = clicked;
         }
-        const cyui::WaveformData wave{display.waveform_grid, {display.waveform}};
+        const auto wave = display.samples.empty() ? cyui::WaveformData{display.waveform_grid, {display.waveform}}
+                                                  : cyui::WaveformData{time, {}};
         const auto cursor = playhead ? seconds(*playhead, rate) : time.min - state.waveform.view.span();
         const auto result = cyui::waveform("##waveform", state.waveform, wave, cursor, {view_width, cyui::dp(130)});
+        if (!display.samples.empty()) {
+            draw_samples(display, state.waveform.view, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), playhead);
+        }
         marker_bands(visible, state.waveform.view, rate, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         if (result.seek) interaction.seek = std::min(frame_at(result.time, display, false), display.coverage.end - 1);
         if (result.selectionChanged) {
@@ -253,17 +396,27 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
     }
 
     if (has_spectrogram) {
-        const auto dt = static_cast<double>(display.spectrogram_hop) / rate;
-        const auto t0 = seconds(display.spectrogram_starts.front(), rate) - dt / 2;
-        const auto df = display.spectrogram_bin_hz;
-        const double last_frequency_edge = (static_cast<double>(display.spectrogram_bins) - 0.5) * df;
-        const cyui::SpectrogramData data{display.spectrogram_db, window_count, display.spectrogram_bins,
+        if (has_waveform) state.spectrogram.x.range = state.waveform.view;
+        const auto view = state.spectrogram.x.range;
+        const auto visible_begin = frame_at(view.min, display, false);
+        const auto visible_end = frame_at(view.max, display, true);
+        const auto planned = plan_detail(display, view, view_width);
+        const bool use_detail = planned && spectrogram_detail && !spectrogram_detail->spectrogram_starts.empty()
+            && visible_begin >= spectrogram_detail->coverage.begin && visible_end <= spectrogram_detail->coverage.end;
+        const auto& spectral = use_detail ? *spectrogram_detail : display;
+        const auto window_count = spectral.spectrogram_starts.size();
+        const auto dt = static_cast<double>(spectral.spectrogram_hop) / rate;
+        const auto t0 = seconds(spectral.spectrogram_starts.front(), rate) - dt / 2;
+        const auto df = spectral.spectrogram_bin_hz;
+        const double last_frequency_edge = (static_cast<double>(spectral.spectrogram_bins) - 0.5) * df;
+        const cyui::SpectrogramData data{spectral.spectrogram_db, window_count, spectral.spectrogram_bins,
             {t0, t0 + window_count * dt}, {-df / 2, last_frequency_edge}};
         cyui::SpectrogramOptions options;
         options.intensity = {std::clamp<double>(state.spectrogram_floor_db, -160, -20), 0};
-        options.unit = unit(display.spectrogram_scale);
+        options.unit = unit(spectral.spectrogram_scale);
         options.legend = show_legend;
-        if (!display.waveform.empty()) state.spectrogram.x.range = state.waveform.view;
+        options.axes = false;
+        options.maxCells = 262144;
         if (state.log_frequency != state.spectrogram.y.logarithmic) {
             // A logarithmic axis needs a positive lower bound: start at 20 Hz or the first bin.
             state.spectrogram.y.logarithmic = state.log_frequency;
@@ -275,8 +428,23 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
         const auto result = cyui::spectrogram("##spectrogram", state.spectrogram, data, {0, height}, options);
         if (result.valid) state.legend_width = std::max(0.0F, right - result.bounds.max.x);
         if (result.viewChanged) state.waveform.view = state.spectrogram.x.range;
+        if (!has_waveform) time_ruler(state.spectrogram.x.range, result.bounds.size().x);
+        const auto now = ImGui::GetTime();
+        if (ImGui::GetIO().MouseWheel != 0
+            || state.waveform.panning || state.waveform.selecting || state.spectrogram.dragging || state.region_anchor) {
+            state.detail_after = now + 0.12;
+        }
+        if (request_spectrogram_detail && planned && now >= state.detail_after
+            && (!use_detail || spectrogram_detail->spectrogram_hop > planned->hop_size)) {
+            const auto& last = state.last_detail_request;
+            if (!last || last->frames.begin != planned->frames.begin || last->frames.end != planned->frames.end
+                || last->hop_size != planned->hop_size) {
+                interaction.spectrogram_request = planned;
+                state.last_detail_request = planned;
+            }
+        }
         const bool region_mode = state.region_tool || ImGui::GetIO().KeyShift || state.region_anchor.has_value();
-        if (result.clicked && !region_mode) interaction.seek = display.spectrogram_starts[result.frame];
+        if (result.clicked && !region_mode) interaction.seek = spectral.spectrogram_starts[result.frame];
         if (result.valid) {
             marker_bands(visible, state.spectrogram.x.range, rate, result.bounds.min, result.bounds.max);
             if (playhead) {
@@ -326,6 +494,15 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
             const auto to_y = [&](double f) { return bounds.max.y - static_cast<float>(state.spectrogram.y.fraction(f)) * bounds.size().y; };
             auto* list = ImGui::GetWindowDrawList();
             list->PushClipRect(bounds.min, bounds.max, true);
+            for (int i = 1; i <= 4; ++i) {
+                const auto frequency = state.spectrogram.y.value(i / 4.0);
+                const auto label = hz_label(frequency);
+                const auto y = std::max(bounds.min.y + cyui::dp(3), to_y(frequency) - ImGui::GetFontSize() / 2);
+                const ImVec2 p{bounds.min.x + cyui::dp(4), y};
+                const auto size = ImGui::CalcTextSize(label.c_str());
+                list->AddRectFilled({p.x - cyui::dp(2), p.y}, {p.x + size.x + cyui::dp(2), p.y + size.y}, cyui::alpha(cyui::palette().bg0, 0.8F));
+                list->AddText(p, cyui::palette().text, label.c_str());
+            }
             // Frequency tracks of a plugin result (pitch, formants, dominant frequency).
             for (std::size_t t = 0; t < tracks.size(); ++t) {
                 const auto colour = cyui::categorical(static_cast<int>(t) + 2);
@@ -375,7 +552,7 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
                     const auto f0 = std::clamp(std::min(anchor.y, last.y), 0.0, rate / 2.0);
                     const auto f1 = std::clamp(std::max(anchor.y, last.y), 0.0, rate / 2.0);
                     const FrameRange frames{frame_at(start_time, display, false), frame_at(end_time, display, true)};
-                    if (frames.end > frames.begin + display.spectrogram_hop && f1 - f0 > display.spectrogram_bin_hz) {
+                    if (frames.end > frames.begin + spectral.spectrogram_hop && f1 - f0 > df) {
                         interaction.region = TimeFrequencyRegion{frames, {f0, f1}};
                     }
                     state.region_anchor.reset();
@@ -384,8 +561,8 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
             list->PopClipRect();
         }
         if (result.hovered && std::isfinite(result.intensity)) {
-            auto text = format_time(result.mouse.x) + "   " + hz_label(std::max(0.0, result.mouse.y)) + "   "
-                + detail::fixed(result.intensity, 1) + " " + unit(display.spectrogram_scale);
+            auto text = tick_text(result.mouse.x, std::min(dt, 0.01)) + "   " + hz_label(std::max(0.0, result.mouse.y)) + "   "
+                + detail::fixed(result.intensity, 1) + " " + unit(spectral.spectrogram_scale);
             if (state.reference) {
                 const auto delta_t = result.mouse.x - state.reference->x;
                 const auto dfreq = std::max(0.0, result.mouse.y) - state.reference->y;
@@ -396,7 +573,7 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
                 text += "\n" + detail::tr("Right click: set a measurement reference");
             }
             if (!state.region_tool && !state.region_anchor) text += "\n" + detail::tr("Shift+drag: outline a region");
-            cyui::tooltip(text.c_str());
+            ImGui::SetTooltip("%s", text.c_str());
         }
     }
 
@@ -421,7 +598,7 @@ SignalInteraction draw_signal(const char* id, SignalState& state, const SignalDi
         cyui::spectrum("##spectrum", state.spectrum, {&series, 1}, {0, height}, options);
     }
 
-    if (display.waveform.empty() && !has_spectrogram && display.spectrum_db.empty()) {
+    if (!has_waveform && !has_spectrogram && display.spectrum_db.empty()) {
         cyui::emptyState(detail::tr("No signal preview").c_str(), detail::tr("Run Signal preview for the selected range.").c_str());
     }
     return interaction;
