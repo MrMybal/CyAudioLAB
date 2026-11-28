@@ -4,14 +4,31 @@ title: Analyser un enregistrement
 description: Sélectionner l’audio, examiner le spectre et choisir un outil d’investigation.
 section: Investigation
 order: 10
-sourceRevision: 4
+previous: quickstart
+next: tools
+kind: guide
+sourceRevision: 5
 ---
+
+Ce guide aide à choisir une plage, enregistrer une mesure et interpréter son affichage. Pour créer un premier dossier complet, suivez [le tutoriel d’introduction](doc:quickstart).
 
 ## Parcourir l’enregistrement {#navigation}
 
 La page **Signal** présente toute la piste dans le navigateur placé en haut. La zone encadrée correspond à la partie chargée en détail au-dessous. Cliquez dans le navigateur pour y centrer la vue détaillée, ou faites glisser pour choisir la plage à charger. Les annotations et les constatations y figurent sous forme de repères colorés.
 
-Les vues détaillées partagent le même axe temporel : la bande des repères, la forme d’onde et sa règle, le spectrogramme et le spectre moyen. La molette zoome, Maj+molette fait défiler et le bouton du milieu déplace la vue. Après un fort zoom sur une longue plage, choisissez **Charger la plage visible en pleine résolution** dans la barre d’outils. Cette barre masque ou affiche aussi les repères, le spectrogramme et le spectre, et son réglage **Plancher** masque le bruit de fond du spectrogramme. Le chargement d’une vue n’inscrit rien dans le dossier. Les fichiers PCM non compressés (WAV, W64, AIFF) sont lus directement à la position demandée : la fin d’un long enregistrement se charge aussi vite que son début. Les formats compressés sont décodés depuis leur début afin de garder des numéros de trames exacts. Une vue détaillée couvre au plus environ 12 millions de trames, soit environ 4 minutes à 48 kHz.
+La bande des repères, la forme d’onde et le spectrogramme partagent la navigation temporelle. Le spectre moyen porte les fréquences sur son axe horizontal. La molette zoome, Maj+molette fait défiler et le bouton du milieu déplace la vue. Après un fort zoom sur une longue plage, choisissez **Charger la plage visible en pleine résolution** dans la barre d’outils. Cette barre masque ou affiche aussi les repères, le spectrogramme et le spectre, et son réglage **Plancher** masque le bruit de fond du spectrogramme. Le chargement d’une vue n’inscrit rien dans le dossier.
+
+Les fichiers PCM non compressés (WAV, W64, AIFF) sont lus directement à la position demandée : la fin d’un long enregistrement se charge aussi vite que son début. Les formats compressés sont décodés depuis leur début afin de garder des numéros de trames exacts. Une vue détaillée couvre au plus environ 12 millions de trames, soit environ 4 minutes à 48 kHz.
+
+### Comprendre les graphiques {#plots}
+
+| Vue | Lecture | Question utile |
+| --- | --- | --- |
+| Forme d’onde | Temps horizontalement, amplitude verticalement | Où se produit un clic, un silence ou un changement de niveau ? |
+| Spectrogramme | Temps horizontalement, fréquence verticalement, niveau par la couleur | Y a-t-il une tonalité continue, des harmoniques ou un événement bref à large bande ? |
+| Spectre moyen / densité de Welch | Fréquence horizontalement, niveau ou densité de puissance verticalement | Quelles fréquences dominent le passage sélectionné ? |
+
+Vérifiez la plage, le mélange de canaux et les unités avant de comparer des graphiques. Une FFT plus grande distingue des fréquences proches mais étale davantage un événement dans le temps ; une FFT plus petite localise les événements brefs mais sépare moins bien les fréquences voisines. Un autre plancher ou une autre échelle de couleurs change l’affichage, pas le signal original. Une coupure spectrale seule ne démontre pas un historique de montage.
 
 ## Mesurer sur le spectrogramme {#measure}
 
@@ -54,4 +71,6 @@ La page **Résultats** liste chaque résultat enregistré avec sa plage et un co
 
 ## Évaluer une voix de synthèse {#speech}
 
-Lorsque ONNX Runtime est activé, ouvrez **Réglages** et installez les poids épinglés d’AASIST par téléchargement ou importation. Sélectionnez une plage de parole et lancez **Voix de synthèse**. Examinez la révision du modèle, le score, les seuils et tout résultat non concluant à la lumière de l’enregistrement et des autres indices : le score est un indice, pas une preuve.
+Lorsque ONNX Runtime est activé, ouvrez **Réglages → Modèle de détection de voix de synthèse**. **Installer le modèle partagé** demande la révision épinglée d’AASIST à CyModelHub ou rejoint son téléchargement en cours ; **Importer un fichier modèle** vérifie un fichier ONNX local pour travailler hors ligne. Le fichier partagé est utilisé en lecture seule, après contrôle de sa taille et de son SHA-256 attendus. Consultez [le dépannage du modèle](doc:troubleshooting#models) si le catalogue ou le modèle est indisponible.
+
+Sélectionnez une plage de parole et lancez **Voix de synthèse**. Examinez la révision du modèle, le score, les seuils et tout résultat non concluant à la lumière de l’enregistrement et des autres indices : le score est un indice, pas une preuve.

@@ -1,8 +1,23 @@
-# CyAudioLab 0.1.0
+# CyAudioLab 0.1.2
 
 [Français](VERSION.fr.md)
 
-**In development.** The repository contains the C++20 engine, embeddable CyUI panels, and the standalone desktop application. Its Windows x64 build has been tested locally with audio import, analysis, case save and reopen, replay, report export and playback through an SDL test output.
+**In development.** The repository contains the C++20 engine, embeddable CyUI panels, and the standalone desktop application. Windows x64 and Ubuntu 24.04 x86_64 builds have been tested locally, with Linux compiled under WSL. Checks cover audio import, analysis, case save and reopen, replay, report export and playback through an SDL test output. Installer and portable distributions are tested in isolated profiles; Linux rendering is exercised under Xvfb.
+
+## Changes in 0.1.2
+
+- Official CyInstaller engines verified by SHA-256; explicit GitHub mode without signing keys.
+- Windows setup, Linux .run/.deb and portable editions; no publisher APT repository.
+- Ed25519 installations must be reinstalled while retaining data; the private release repository prevents anonymous online updates.
+
+The following capabilities were prepared with 0.1.1 and are included in this release:
+
+
+- Native Ubuntu 24.04 x86_64 build and Linux installer packaging.
+- Fixed annotation deletion retaining a borrowed identifier after its storage was erased, which could corrupt the case history.
+- Windows and Linux portable editions keep settings, local models, plugins and logs in `UserData/` beside the application. Extract the whole archive to a writable folder before launching the executable.
+- Shared model access through the CyModelHub C++ client, with local import for offline work.
+- CyDoc 0.2.0 bilingual manual: guided tutorials, symptom-based troubleshooting, linked investigation graph and case-file diagram.
 
 ## Current limits
 

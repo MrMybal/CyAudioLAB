@@ -1,0 +1,48 @@
+{
+  "app_id": "mrmybal.cyaudiolab",
+  "assets": {
+    "win-x64": {
+      "engine": {
+        "file": "cyinstall-win-x64.zip",
+        "sha256": "b7116a48cffd962b30af1eadf49b928ead2b4d90eba23c5cad9a96b1659b5c4c",
+        "size": 3558818
+      },
+      "payload": {
+        "file": "CyAudioLab-0.1.0-win-x64.zip",
+        "installed_size": 167094992,
+        "sha256": "52564458e950cf3d2bd00d929f5184cf3ad5da3e3fabb13f3138753cf98d801b",
+        "size": 68222358
+      },
+      "setup": {
+        "file": "CyAudioLab-0.1.0-win-x64-setup.exe",
+        "sha256": "449877a203aa6a1bc258f16f7ec60704955b4d37d1692c6d87486b5e591f41b1",
+        "size": 82085376
+      }
+    }
+  },
+  "changelog": [
+    {
+      "date": "2026-11-26",
+      "notes": "- Application Windows pour l’investigation audio et le rejeu des analyses.\n- Zoom de la forme d’onde à l’échantillon et recalcul du spectrogramme sur la zone visible.\n- Installation Windows et mises à jour signées avec CyInstaller.",
+      "security": false,
+      "severity": "recommended",
+      "version": "0.1.0"
+    }
+  ],
+  "channel": "stable",
+  "engine": {
+    "min_protocol": 1,
+    "version": "0.1.0"
+  },
+  "manifest": {
+    "file": "cyinstaller.json",
+    "sha256": "5dbc7f8b80c9817777f6e441ad9273684e1517be4861e08df21da2537304888f",
+    "size": 1204
+  },
+  "release_url": "https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.0",
+  "released_at": "2026-11-26T22:28:56Z",
+  "schema_version": 1,
+  "security": false,
+  "severity": "recommended",
+  "version": "0.1.0"
+}

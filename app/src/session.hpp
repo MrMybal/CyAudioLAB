@@ -33,15 +33,20 @@ struct Playback {
     std::uint64_t begin{};
 };
 
-enum class HubState { unchecked, available, ready, unavailable };
+enum class HubState { unchecked, absent, not_ready, ready, unavailable };
 struct Catalog {
     HubState hub{};
     std::string detail;
     std::filesystem::path shared_file;
     bool local{};
+    bool can_install{};
+
+    [[nodiscard]] bool usable() const noexcept { return local || hub == HubState::ready; }
+    [[nodiscard]] ModelStore for_analysis(const ModelStore& store) const;
 };
 
-Catalog inspect_models(const ModelStore& store);
+Catalog inspect_models(const ModelStore& store, const OperationControl& control = {});
+Catalog install_shared_model(const ModelStore& store, const OperationControl& control = {});
 std::string unique_id();
 Session empty_session(const std::filesystem::path& data);
 void open_audio(Session& session, const std::filesystem::path& path);

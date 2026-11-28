@@ -1,5 +1,21 @@
 # Journal des versions
 
+## [0.1.2] - 2026-11-28
+
+- Moteurs officiels CyInstaller actualisés, vérifiés par SHA-256 avant utilisation.
+- Mode de distribution GitHub explicite sans clé ni signature Ed25519 ; migration manuelle documentée depuis les anciennes installations signées.
+- Installateur Windows, installateurs Linux .run et .deb produits sous WSL, archives portables et payloads de mise à jour Windows/Linux.
+- Conservation des données, démarrage confirmé et retour arrière gérés par le moteur local de chaque copie.
+- Manuel CyDoc anglais/français, liens de téléchargement et limites du dépôt de distribution privé actualisés.
+
+## [0.1.1] - 2026-11-28
+
+- Portage natif Ubuntu 24.04 x86_64, installateur Linux et éditions portables Windows/Linux avec données locales dans UserData.
+- Client C++ CyModelHub pour les modèles partagés et importation locale vérifiée.
+- Correction de la durée de vie de l’identifiant lors de la suppression d’une annotation, pour conserver un historique de dossier valide.
+- Manuel bilingue actualisé vers CyDoc 0.2.0, tutoriels guidés, dépannage, schémas et graphe de parcours.
+- Paquetages locaux signés avec CyInstaller et sommes SHA-256.
+
 ## [0.1.0] - 2026-11-26
 
 - Application Windows pour l’investigation audio et le rejeu des analyses.

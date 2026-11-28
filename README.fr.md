@@ -10,7 +10,7 @@
     <td width="400" align="center"></td>
     <td width="300" align="right" valign="top">
       <sub>Licence du projet</sub><br><a href="LICENSE"><strong>MIT</strong></a><br>
-      <sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.1.0</strong></a><br>
+      <sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.1.2</strong></a><br>
       <strong>EN DÉVELOPPEMENT</strong>
     </td>
   </tr>
@@ -20,7 +20,7 @@
 
 CyAudioLab est un ensemble d’outils C++20 d’investigation audio locale. Analysez un enregistrement dans l’application autonome, intégrez ses panneaux CyUI dans un outil de bureau ou liez le moteur audio directement à votre code.
 
-L’application autonome Windows x64 a été testée localement. Les [notes de version](VERSION.fr.md) décrivent les parcours validés et les limites actuelles.
+L’application de bureau cible Windows x64 et Ubuntu 24.04 x86_64. Les [notes de version](VERSION.fr.md) décrivent les parcours validés et les limites actuelles.
 
 [![CyAudioLab affiche la forme d’onde, le spectrogramme, le spectre et les commandes d’analyse](.CyDocBuild/assets/workbench.png)](.CyDocBuild/assets/workbench.png)
 
@@ -38,12 +38,18 @@ L’application autonome Windows x64 a été testée localement. Les [notes de v
 
 ## Installation
 
+[Téléchargements 0.1.2](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.2): [Windows setup](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-setup.exe) · [Windows portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-portable.zip) · [Linux .run](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-setup.run) · [Linux .deb](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64.deb) · [Linux portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-portable.zip)
+
+La distribution utilise explicitement le **mode GitHub** de CyInstaller : HTTPS et SHA-256, sans signature cryptographique de release. Ce dépôt est privé : connectez-vous pour télécharger les distributions hors ligne. Les mises à jour en ligne demandent des fichiers accessibles sans authentification ; aucun jeton n’est embarqué. Les installations Ed25519 existantes demandent une [migration manuelle](Documentation/Documentation.html#/fr/updates/migration).
+
+Les distributions de bureau comprennent un installateur hors ligne et un ZIP portable pour chaque plateforme. Extrayez le ZIP portable entier dans un dossier accessible en écriture, puis lancez `CyAudioLab.exe` sous Windows ou `./CyAudioLab` sous Linux. L’édition portable conserve réglages, modèles locaux, plugins et journaux dans `UserData/` à côté de l’exécutable. Les dossiers d’investigation et les enregistrements originaux restent aux emplacements choisis. Sous Ubuntu 24.04, installez `libavformat60` si l’environnement d’exécution FFmpeg 6 manque ; l’édition portable utilise toujours les bibliothèques système.
+
 | Cible | Usage |
 | --- | --- |
 | `CyAudioLab::Core` | Moteur C++20 et paquet CMake installable |
 | `CyAudioLab::UI` | Panneaux CyUI intégrables avec le moteur |
 | `CyAudioLab::Tools` | Plugins d’analyse et de traitement intégrés, écrits avec CyDSP |
-| `CyAudioLab` | Application autonome SDL3 qui utilise le SDK natif CyToolsCore pour la recherche de modèles |
+| `CyAudioLab` | Application autonome SDL3 avec le client CyModelHub pour les modèles partagés |
 
 ```sh
 git clone https://github.com/MrMybal/CyAudioLAB.git
@@ -66,9 +72,9 @@ Le code du projet est sous [licence MIT](LICENSE). Les dépendances et les poids
 | [FFmpeg](https://ffmpeg.org/) | [Conditions du SDK utilisé](https://ffmpeg.org/legal.html) | Décodage et inspection de l’encodage dans Core |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](https://github.com/nlohmann/json/blob/develop/LICENSE.MIT) | Persistance JSON |
 | [CyUI et Dear ImGui](https://github.com/MrMybal/CyUI) | [CyUI MIT](https://github.com/MrMybal/CyUI/blob/main/LICENSE), [Dear ImGui MIT](https://github.com/ocornut/imgui/blob/master/LICENSE.txt) | Panneaux facultatifs et interface de bureau |
-| [SDL3](https://github.com/libsdl-org/SDL) et [CyToolsCore](https://github.com/MrMybal/CyToolsCore) | [zlib](https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt), [MIT](https://github.com/MrMybal/CyToolsCore/blob/main/LICENSE) | Plateforme de bureau et client natif de recherche de modèles |
+| [SDL3](https://github.com/libsdl-org/SDL) et [client CyModelHub](https://github.com/MrMybal/CyModelHub) | [zlib](https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt), [MIT](https://github.com/MrMybal/CyModelHub/blob/main/LICENSE-MIT) | Plateforme de bureau et client de modèles partagés |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) et [c2pa-rs](https://github.com/contentauth/c2pa-rs) | [ONNX Runtime MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE), [notices c2pa-rs](https://github.com/contentauth/c2pa-rs#license) | Inférence et vérification de provenance facultatives |
 | [CyDSP](https://github.com/MrMybal/CyDSP) | [MIT](https://github.com/MrMybal/CyDSP/blob/main/LICENSE) | Plugins d’analyse et de traitement intégrés |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](.CyDocBuild/vendor/CyDoc-LICENSE.txt) | Génération et lecture du manuel hors ligne |
 
-Ouvrez [Documentation.html](Documentation/Documentation.html#/fr/overview) depuis la copie locale du dépôt pour lire le manuel bilingue. [Régénérer le manuel](.CyDocBuild/README.md)
+Ouvrez [Documentation.html](Documentation/Documentation.html#/fr/overview) depuis la copie locale du dépôt pour lire le manuel anglais et français complet avec le lecteur **CyDoc 0.2.0**. Commencez par [votre première investigation](Documentation/Documentation.html#/fr/quickstart), poursuivez avec [l’analyse du signal](Documentation/Documentation.html#/fr/analysis) ou consultez [le dépannage](Documentation/Documentation.html#/fr/troubleshooting). Le manuel comprend un graphe d’investigation avec liens, un schéma des fichiers du dossier et un tutoriel de réduction du bruit. Conservez le dossier `Documentation/` entier pour la lecture hors ligne. [Régénérer le manuel](.CyDocBuild/README.md)

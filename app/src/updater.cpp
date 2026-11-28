@@ -11,6 +11,8 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__linux__)
+#include <unistd.h>
 #endif
 
 namespace cy::audio::desktop {
@@ -78,22 +80,41 @@ Updater::Result run(const fs::path& cli, const std::vector<std::string>& argumen
 } // namespace
 
 Updater::Updater(const fs::path& custom_data) {
+#if defined(_WIN32) || defined(__linux__)
 #ifdef _WIN32
+    constexpr auto cli_name = "cyinstall.exe";
+    constexpr auto ui_name = "cyinstall-ui.exe";
+#else
+    constexpr auto cli_name = "cyinstall";
+    constexpr auto ui_name = "cyinstall-ui";
+#endif
     if (const auto* base = SDL_GetBasePath()) {
-        const auto root = fs::u8path(base) / "_cyinstall";
+        const auto root = fs::path(std::u8string(reinterpret_cast<const char8_t*>(base))) / "_cyinstall";
         std::error_code error;
-        if (fs::is_regular_file(root / "app-install.json", error) && fs::is_regular_file(root / "cyinstall.exe", error)) {
-            cli_ = root / "cyinstall.exe";
-            ui_ = root / "cyinstall-ui.exe";
+        if (fs::is_regular_file(root / "app-install.json", error) && fs::is_regular_file(root / cli_name, error)) {
+            cli_ = root / cli_name;
+            ui_ = root / ui_name;
         }
     }
-#endif
     if (!custom_data.empty()) {
-        auto path = utf8(fs::absolute(custom_data));
-        const auto trailing_slash = path.size() - (path.find_last_not_of('\\') + 1);
-        path.append(trailing_slash, '\\');
-        relaunch_args_ = "--data-dir \"" + path + '"';
+        // CyInstaller parses relaunch arguments with Windows quoting rules on both platforms.
+        relaunch_args_ = "--data-dir \"";
+        std::size_t backslashes = 0;
+        for (const auto character : utf8(fs::absolute(custom_data))) {
+            if (character == '\\') {
+                ++backslashes;
+                continue;
+            }
+            relaunch_args_.append(character == '"' ? backslashes * 2 + 1 : backslashes, '\\');
+            backslashes = 0;
+            relaunch_args_ += character;
+        }
+        relaunch_args_.append(backslashes * 2, '\\');
+        relaunch_args_ += '"';
     }
+#else
+    static_cast<void>(custom_data);
+#endif
 }
 
 void Updater::DestroyProcess::operator()(SDL_Process* process) const noexcept { SDL_DestroyProcess(process); }
@@ -104,10 +125,15 @@ Updater::Result Updater::startup() const {
 }
 
 bool Updater::open_window(bool rollback, const std::string& language) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     if (!installed() || busy()) return false;
+#ifdef _WIN32
+    const auto pid = GetCurrentProcessId();
+#else
+    const auto pid = getpid();
+#endif
     std::vector<std::string> args = rollback ? std::vector<std::string>{"startup"} : std::vector<std::string>{"update", "ui"};
-    args.insert(args.end(), {"--wait-pid", std::to_string(GetCurrentProcessId()), "--relaunch", "--lang", language});
+    args.insert(args.end(), {"--wait-pid", std::to_string(pid), "--relaunch", "--lang", language});
     if (!relaunch_args_.empty()) args.insert(args.end(), {"--relaunch-args", relaunch_args_});
     window_.reset(launch(ui_, args, false));
     return window_ != nullptr;

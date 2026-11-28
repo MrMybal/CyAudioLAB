@@ -1,6 +1,6 @@
 {
   "name": "CyAudioLab",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "defaultLocale": "en",
   "locales": [
     { "code": "en", "label": "English" },
@@ -10,5 +10,5 @@
   "content": "manual",
   "assets": "assets",
   "out": "../Documentation",
-  "modules": ["image"]
+  "modules": ["image", "graph"]
 }

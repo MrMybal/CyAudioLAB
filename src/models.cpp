@@ -249,8 +249,20 @@ ModelStore::ModelStore(std::filesystem::path directory) : directory_(std::move(d
     if (error) throw Error(ErrorCode::io, "Cannot resolve model directory: " + error.message());
 }
 
+ModelStore ModelStore::with_read_only_model(const ModelDescriptor& model, std::filesystem::path path) const {
+    validate_model(model);
+    if (!path.is_absolute()) throw Error(ErrorCode::invalid_argument, "Shared model path must be absolute");
+    auto store = *this;
+    store.shared_ = SharedModel{model.sha256, std::move(path)};
+    return store;
+}
+
 std::optional<std::filesystem::path> ModelStore::installed(const ModelDescriptor& model) const {
     validate_model(model);
+    if (shared_ && shared_->sha256 == model.sha256) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(shared_->path, error) && verified(shared_->path, model)) return shared_->path;
+    }
     auto path = resource_path(directory_, model);
     if (!verified(path, model)) return {};
     return path;

@@ -4,8 +4,10 @@ title: Ajouter des plugins
 description: Ajouter des outils d’analyse et de traitement en gardant les dossiers reproductibles.
 section: Référence
 order: 40
-revision: 1
-sourceRevision: 1
+previous: troubleshooting
+next: updates
+kind: guide
+sourceRevision: 3
 ---
 
 ## Outils intégrés et externes {#plugin-kinds}
@@ -19,12 +21,14 @@ Les plugins externes portent la mention « externe » dans la liste des outils.
 
 ## Installer un plugin {#install}
 
-Copiez la bibliothèque du plugin (`.dll` sous Windows) dans l’un de ces dossiers, puis redémarrez CyAudioLab :
+Copiez la bibliothèque du plugin (`.dll` sous Windows, `.so` sous Linux) compilée pour votre plateforme dans l’un de ces dossiers, puis redémarrez CyAudioLab :
 
-- le dossier `plugins` placé à côté de `CyAudioLab.exe`, pour tous les utilisateurs de cette installation ;
+- le dossier `plugins` placé à côté de l’exécutable CyAudioLab, pour tous les utilisateurs de cette installation ;
 - le dossier `plugins` de vos données CyAudioLab, pour votre seul compte.
 
 **Réglages > Plugins** liste chaque outil chargé avec son type, sa version et son origine. La section ouvre les deux dossiers et indique les bibliothèques qui n’ont pas pu être chargées, avec la raison. Un outil dont l’identifiant est déjà utilisé est refusé.
+
+Si une bibliothèque manque dans la liste, suivez [le dépannage des plugins](doc:troubleshooting#plugins). Installer une autre révision ne rend pas un ancien dossier reproductible : gardez la bibliothèque exacte utilisée par ce dossier.
 
 ## Reproductibilité {#plugin-replay}
 

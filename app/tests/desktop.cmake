@@ -6,6 +6,8 @@ set(wave "${directory}/source audio.wav")
 execute_process(COMMAND "${tester}" --make-wave "${wave}" COMMAND_ERROR_IS_FATAL ANY)
 
 set(ENV{SDL_AUDIODRIVER} dummy)
+set(ENV{CYMODELHUB_DATA} "${directory}/modelhub")
+set(ENV{CYMODELHUB_SERVICE} "${directory}/missing-service")
 if(UNIX AND NOT APPLE AND NOT DEFINED ENV{DISPLAY} AND NOT DEFINED ENV{WAYLAND_DISPLAY})
     set(ENV{SDL_VIDEODRIVER} dummy)
 endif()

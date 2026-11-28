@@ -4,6 +4,7 @@
 #include <cy_audio_lab/evidence.hpp>
 #include <cy_audio_lab/plugin.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <fstream>

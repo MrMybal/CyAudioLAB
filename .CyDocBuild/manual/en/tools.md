@@ -4,8 +4,14 @@ title: Isolate and analyse sounds
 description: Spectrogram regions, processing chain and the built-in analysis tools.
 section: Investigation
 order: 15
-revision: 1
+parent: analysis
+previous: analysis
+next: evidence
+kind: guide
+revision: 2
 ---
+
+Choose a task first: [isolate a sound](doc:tools#regions), [reduce steady noise](doc:tools#noise-walkthrough), [look for editing traces](doc:tools#authenticity), or [measure levels and tones](doc:tools#measurement-tools). The following catalog explains what each tool measures and where its interpretation can fail.
 
 ## Outline a sound on the spectrogram {#regions}
 
@@ -41,6 +47,16 @@ Add these steps to the **Processing** chain. Each step shows its settings when y
 - **Reference cancellation** removes a known sound — a song, a radio or TV broadcast — from the evidence, given the reference recording (**Reference recording** in the settings or in **Settings > Analysis inputs**). It finds where the evidence sits in the reference, then an adaptive filter subtracts the reference as it reached the microphone. Steady tones of the evidence can lose about 1 dB.
 - **Spectral selection** keeps only, or removes, the regions drawn on the spectrogram. The region buttons use it.
 - **Harmonic and percussive separation** keeps the sustained sounds (voice, tones) or the short sounds (clicks, impacts, footsteps).
+
+## Tutorial: reduce a steady background noise {#noise-walkthrough}
+
+**Goal:** make a passage easier to hear while retaining the original and the processing method. Start with an open recording that contains both the sound of interest and a short passage of the same background noise alone. If no such sample exists, the filter can estimate one, but check its artefacts carefully.
+
+```steps
+{"items":[{"title":"Learn the noise","body":"Select the noise-only passage on the waveform. Add **Noise reduction** to **Processing**, open its settings and choose **Use the selection** for the noise sample.","result":"The step has a noise sample drawn from this recording.","troubleshooting":"Choose a sample without speech or the sound you want to preserve; otherwise those components may also be attenuated."},{"title":"Compare the listening result","body":"Select the passage of interest. Play it with the step enabled, then disable the step and listen again. Adjust the strength conservatively.","result":"You can compare processed and original listening at the same passage. Stop increasing strength when speech or transients become distorted."},{"title":"Keep the derivation","body":"Use **Save the processed passage in the case**, then save the case. Add an annotation explaining why the excerpt was made.","result":"A derived mono WAV and its processing settings are recorded. Case verification can recompute it; the original stays unchanged.","troubleshooting":"Keep the derived file with the manifest’s **cyaudiolab-assets/** folder. See [case files](doc:evidence#case-files)."}]}
+```
+
+For a sound localized in time and frequency, use [spectrogram regions](doc:tools#regions) instead. Neither method establishes authenticity; base conclusions on the original and the recorded measurements.
 
 ## Authenticity tools {#authenticity}
 

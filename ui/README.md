@@ -2,6 +2,8 @@
 
 Module C++20 intégrable dans une application qui utilise CyAudioLab et CyUI. La cible CMake `CyAudioLab::UI` fournit des panneaux Dear ImGui que l’hôte place dans ses propres fenêtres. `CyAudioLab::Core` reste utilisable seul.
 
+Pour l’utilisation des panneaux, consultez [le manuel bilingue](../Documentation/Documentation.html#/fr/overview), [la sélection et les mesures](../Documentation/Documentation.html#/fr/analysis/selection) et [le dépannage](../Documentation/Documentation.html#/fr/troubleshooting). Les liens ci-dessous décrivent l’intégration par l’hôte.
+
 ## Intégration CMake
 
 Dans une application qui charge déjà les deux bibliothèques, activer `AudioViews` lors de la configuration de CyUI, puis ajouter le module. Si l’application fournit déjà Dear ImGui, définir `CYUI_IMGUI_TARGET` avant d’ajouter CyUI pour partager le contexte et le moteur de rendu.

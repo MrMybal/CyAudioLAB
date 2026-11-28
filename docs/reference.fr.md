@@ -36,7 +36,7 @@ La même cible `CyAudioLab::Core` est disponible avec `add_subdirectory()`.
 
 Les applications Dear ImGui peuvent intégrer les panneaux d’investigation via la cible CMake optionnelle `CyAudioLab::UI`. [Intégration du module CyUI](../ui/README.md)
 
-L’exécutable autonome `CyAudioLab` assemble le moteur, les panneaux CyUI, SDL3 et le client natif CyToolsCore. Il s’active avec `CYAUDIOLAB_BUILD_APP=ON`. [Compiler et utiliser l’application](../app/README.md)
+L’exécutable autonome `CyAudioLab` assemble le moteur, les panneaux CyUI, SDL3 et le client C++ de CyModelHub. Il s’active avec `CYAUDIOLAB_BUILD_APP=ON`. [Compiler et utiliser l’application](../app/README.md)
 
 ```cpp
 #include <cy_audio_lab/cy_audio_lab.hpp>
@@ -173,7 +173,7 @@ La surcharge `render_html_report(dossier_rejeu, resultat)` affiche le bilan en t
 
 Sous chaque analyse divergente, le tableau des écarts affiche le champ, sa valeur enregistrée, sa valeur recalculée et la tolérance appliquée. Les valeurs des collections sont repérées par leur indice à partir de zéro. Les écarts de structure indiquent les tailles ou la présence des champs facultatifs. La tolérance affichée est l’écart absolu maximal accepté pour les deux valeurs comparées. Elle vaut généralement `1e-12 + 1e-9 * max(abs(enregistrée), abs(recalculée))` et vaut `1e-5` pour les scores de voix de synthèse. Les comparaisons strictes sont indiquées par « Exact ». Les mêmes écarts sont accessibles dans `CaseAnalysisReplay::differences`.
 
-`replay_case(case_dir / "case.json")` accepte aussi directement le chemin du manifeste. Pour la détection de voix de synthèse, fournir un `ModelStore` contenant le modèle enregistré. Le rejeu utilise le cache local en lecture seule.
+`replay_case(case_dir / "case.json")` accepte aussi directement le chemin du manifeste. Pour la détection de voix de synthèse, fournir un `ModelStore` ayant accès au modèle enregistré. `ModelStore::with_read_only_model()` permet d’utiliser un fichier partagé après vérification de sa taille et de son SHA-256.
 
 #### Export JSON du bilan
 

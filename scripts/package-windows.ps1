@@ -3,7 +3,6 @@ param(
     [Parameter(Mandatory)][string] $CyInstall,
     [Parameter(Mandatory)][string] $Output,
     [string] $CMake = 'cmake',
-    [string] $Key = (Join-Path $env:LOCALAPPDATA 'CyLabs/Signing/CyAudioLab/publisher.key'),
     [string] $Previous,
     [switch] $WebSetup
 )
@@ -12,9 +11,8 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $build = (Resolve-Path -LiteralPath $BuildDir).Path
 $engine = (Resolve-Path -LiteralPath $CyInstall).Path
-$keyPath = (Resolve-Path -LiteralPath $Key).Path
 $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
-$manifest = Join-Path $project '.cyinstaller/cyinstaller.json'
+$manifest = Join-Path $project '.cyinstaller/cyinstaller-release.json'
 $changelog = Join-Path $project 'CHANGELOG.md'
 $cache = Get-Content -LiteralPath (Join-Path $build 'CMakeCache.txt')
 $versionLine = $cache | Where-Object { $_ -match '^CMAKE_PROJECT_VERSION:STATIC=' } | Select-Object -First 1
@@ -32,7 +30,7 @@ if ($LASTEXITCODE -ne 0) { throw 'La compilation de CyAudioLab a échoué.' }
 if ($LASTEXITCODE -ne 0) { throw 'La préparation du dossier Desktop a échoué.' }
 
 $arguments = @('release', '--manifest', $manifest, '--changelog', $changelog, '--app-dir', $payload,
-    '--version', $version, '--out', $outputPath, '--key', $keyPath, '--platform', 'win-x64')
+    '--version', $version, '--out', $outputPath, '--platform', 'win-x64')
 if (!$WebSetup) { $arguments += '--no-websetup' }
 if ($Previous) { $arguments += @('--previous', (Resolve-Path -LiteralPath $Previous).Path) }
 & $engine @arguments

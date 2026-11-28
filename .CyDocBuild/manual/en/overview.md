@@ -4,10 +4,15 @@ title: CyAudioLab manual
 description: Open a recording and choose an investigation workflow.
 section: Getting started
 order: 0
-revision: 3
+previous:
+next: quickstart
+kind: guide
+revision: 5
 ---
 
 CyAudioLab examines local recordings and keeps the measurements and evidence needed to replay them. The standalone interface presents the same analysis engine available to C++ applications.
+
+Start with [your first investigation](doc:quickstart). You need a local audio file; the basic workflow does not require a model or an online service. A **case** is a JSON manifest of source files, annotations and recorded analyses, accompanied by any derived files. Opening a recording alone does not save a case.
 
 ```image
 {"id":"desktop","src":"assets/workbench.png","alt":"CyAudioLab Signal page with the track navigator, waveform, spectrogram, spectrum and the Analyze inspector","controls":"minimal"}
@@ -32,12 +37,27 @@ The **Overview** page then lists the evidence files of the case with their forma
 
 ## Choose a workflow {#workflows}
 
+- [First investigation](doc:quickstart): open a file, measure a passage and save a verifiable case.
 - **Quick triage** on the Overview page runs the container inspection, channel statistics, anomaly scan, discontinuity search and provenance check on the whole track.
 - [Inspect and listen to the signal](doc:analysis#selection) with a time, channel or frequency selection.
 - [Compare recordings and check provenance](doc:analysis#forensic-tools).
+- [Isolate a sound or reduce steady noise](doc:tools#noise-walkthrough).
 - [Save, reopen and verify a case](doc:evidence#replay).
+- [Solve a problem](doc:troubleshooting) with loading, playback, models or verification.
 
 The **Next steps** card on the Overview page tracks the usual sequence: describe the case, open, analyse, annotate, save, verify, write the conclusions and export.
+
+### Investigation map {#workflow-map}
+
+Follow the connections to understand how the tasks fit together. Each node links to its guide. Use **Explore graph** to pan and zoom, or open the text view to read the same connections without using the canvas.
+
+```graph
+{"id":"investigation-map","nodes":[{"id":"open","title":"Open and describe","description":"Identify the original and describe the case.","x":0,"y":0,"outputs":[{"id":"next","label":"Continue","type":"exec"}],"link":"doc:quickstart#first-case"},{"id":"measure","title":"Select and measure","description":"Listen to the original, select a range and record an analysis.","x":340,"y":0,"inputs":[{"id":"in","label":"Original","type":"exec"}],"outputs":[{"id":"next","label":"Annotate","type":"exec"},{"id":"listen","label":"Listen","type":"exec"}],"link":"doc:analysis#selection"},{"id":"isolate","title":"Isolate a sound","description":"Create a derived listening aid while keeping the original.","x":340,"y":300,"inputs":[{"id":"in","label":"Selection","type":"exec"}],"outputs":[{"id":"next","label":"Keep method","type":"exec"}],"link":"doc:tools#regions"},{"id":"save","title":"Annotate and save","description":"Keep the manifest and its derived assets together.","x":700,"y":0,"inputs":[{"id":"in","label":"Notes","type":"exec"}],"outputs":[{"id":"next","label":"Verify","type":"exec"}],"link":"doc:evidence#save"},{"id":"verify","title":"Replay and export","description":"Check hashes and measurements before exporting conclusions.","x":1040,"y":0,"inputs":[{"id":"in","label":"Case","type":"exec"}],"link":"doc:evidence#replay"}],"links":[{"from":["open","next"],"to":["measure","in"]},{"from":["measure","next"],"to":["save","in"]},{"from":["measure","listen"],"to":["isolate","in"]},{"from":["isolate","next"],"to":["save","in"]},{"from":["save","next"],"to":["verify","in"]}],"title":"Investigation workflow"}
+```
+
+## Read this manual {#reading}
+
+Expand a topic in the tree to see its subpages. **Previous** and **Next** follow the introductory path; the table of contents jumps to a section of the current page. Search with **Ctrl+K**, then narrow by content type or code language if needed. Switching between English and French keeps the same topic and explicit section. **My space** holds personal reader bookmarks and notes; these are separate from case annotations in CyAudioLab.
 
 ## Describe the case {#case-details}
 
@@ -50,6 +70,8 @@ The **Points of interest** card groups the indications of every tool that fall w
 ## Settings and activity log {#options}
 
 **Settings** changes the language, theme, density and text size, selects the auxiliary files used by some analyses and manages the optional synthetic speech model. It also shows the data folder that holds the models, preferences and log. The **Activity log** lists recent operations and errors and can be copied.
+
+[Installation and updates](doc:updates) · [Migration from Ed25519](doc:updates#migration)
 
 ## Keyboard shortcuts {#shortcuts}
 

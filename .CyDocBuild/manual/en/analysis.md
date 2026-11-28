@@ -4,14 +4,31 @@ title: Analyze a recording
 description: Select audio, inspect its spectrum and choose an investigation tool.
 section: Investigation
 order: 10
-revision: 4
+previous: quickstart
+next: tools
+kind: guide
+revision: 5
 ---
+
+Use this guide to choose a range, record a measurement and interpret its display. For a complete first case, follow [the introductory tutorial](doc:quickstart).
 
 ## Navigate the recording {#navigation}
 
 The **Signal** page shows the whole track in the navigator at the top. The framed area is the part loaded in detail below it. Click the navigator to centre the detailed view there, or drag to choose the range to load. Annotations and findings appear as coloured marks.
 
-The detailed views share one time axis: the marker lane, the waveform with its time ruler, the spectrogram and the average spectrum. Use the wheel to zoom, Shift+wheel to scroll and the middle button to pan. When you zoom far into a long range, choose **Load the visible range in full detail** in the toolbar. The toolbar also hides or shows the marks, the spectrogram and the spectrum, and its **Floor** setting hides the background noise of the spectrogram. Loading a view records nothing in the case. Uncompressed PCM files (WAV, W64, AIFF) are read directly at the requested position, so the end of a long recording loads as fast as its start. Compressed formats are decoded from their start to keep exact frame numbers. A detailed view covers at most about 12 million frames, about 4 minutes at 48 kHz.
+The marker lane, waveform and spectrogram share the time navigation. The average spectrum shows frequency on its horizontal axis. Use the wheel to zoom, Shift+wheel to scroll and the middle button to pan. When you zoom far into a long range, choose **Load the visible range in full detail** in the toolbar. The toolbar also hides or shows the marks, the spectrogram and the spectrum, and its **Floor** setting hides the background noise of the spectrogram. Loading a view records nothing in the case.
+
+Uncompressed PCM files (WAV, W64, AIFF) are read directly at the requested position, so the end of a long recording loads as fast as its start. Compressed formats are decoded from their start to keep exact frame numbers. A detailed view covers at most about 12 million frames, about 4 minutes at 48 kHz.
+
+### Understand the plots {#plots}
+
+| View | What to read | Useful question |
+| --- | --- | --- |
+| Waveform | Time horizontally, amplitude vertically | Where does a click, silence or level change occur? |
+| Spectrogram | Time horizontally, frequency vertically, level by colour | Is there a sustained tone, a harmonic pattern or a brief broadband event? |
+| Average spectrum / Welch PSD | Frequency horizontally, level or power density vertically | Which frequencies dominate the selected passage? |
+
+Check the range, channel mix and units before comparing plots. A larger FFT distinguishes closer frequencies but spreads an event over more time; a smaller FFT localizes short events but separates nearby frequencies less well. A different floor or colour scale changes the display, not the original signal. A spectral cutoff alone does not establish an editing history.
 
 ## Measure on the spectrogram {#measure}
 
@@ -54,4 +71,6 @@ The **Results** page lists every recorded result with its range and a short summ
 
 ## Evaluate synthetic speech {#speech}
 
-With ONNX Runtime enabled, open **Settings** and install the pinned AASIST weights by downloading or importing them. Select a range containing speech and run **Synthetic speech**. Review the model revision, score, thresholds and any inconclusive result alongside the audio and the other evidence: the score is an indication, not a proof.
+With ONNX Runtime enabled, open **Settings → Synthetic speech model**. **Install shared model** requests the pinned AASIST revision from CyModelHub or joins its current download; **Import model file** verifies a local ONNX file for offline use. The shared file is used read-only, with its expected size and SHA-256 checked. See [model troubleshooting](doc:troubleshooting#models) if the catalog or model is unavailable.
+
+Select a range containing speech and run **Synthetic speech**. Review the model revision, score, thresholds and any inconclusive result alongside the audio and the other evidence: the score is an indication, not a proof.

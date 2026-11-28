@@ -351,8 +351,9 @@ void delete_annotation(Session& session, std::string_view id) {
     const auto existing = std::ranges::find(annotations, id, &Annotation::id);
     if (existing == annotations.end()) throw Error(ErrorCode::invalid_argument, "Unknown annotation");
     const auto hash = existing->source_sha256;
+    const std::string removed_id(id);
     annotations.erase(existing);
-    record(session, hash, "annotation-delete", {{"id", std::string(id)}});
+    record(session, hash, "annotation-delete", {{"id", removed_id}});
 }
 
 void load_view(Session& session, const ui::AnalysisRequest& request) {

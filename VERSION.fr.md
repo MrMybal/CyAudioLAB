@@ -1,8 +1,23 @@
-# CyAudioLab 0.1.0
+# CyAudioLab 0.1.2
 
 [English](VERSION.md)
 
-**En développement.** Le dépôt contient le moteur C++20, les panneaux CyUI intégrables et l’application de bureau autonome. La compilation Windows x64 a été testée localement avec ouverture audio, analyse, enregistrement et réouverture du dossier, rejeu, export et lecture via une sortie SDL de test.
+**En développement.** Le dépôt contient le moteur C++20, les panneaux CyUI intégrables et l’application de bureau autonome. Les builds Windows x64 et Ubuntu 24.04 x86_64 ont été testés localement, Linux étant compilé sous WSL. Les contrôles couvrent ouverture audio, analyse, enregistrement et réouverture du dossier, rejeu, export et lecture via une sortie SDL de test. Les installateurs et distributions portables sont testés dans des profils isolés ; le rendu Linux est exercé sous Xvfb.
+
+## Changements de la version 0.1.2
+
+- Moteurs officiels CyInstaller vérifiés par SHA-256 ; mode GitHub explicite sans clé de signature.
+- Installateur Windows, Linux .run/.deb et éditions portables ; aucun dépôt APT éditeur.
+- Réinstallation avec conservation des données pour les anciennes installations Ed25519 ; le dépôt privé empêche les mises à jour anonymes en ligne.
+
+Les fonctions suivantes, préparées avec la version 0.1.1, sont incluses :
+
+
+- Compilation native Ubuntu 24.04 x86_64 et paquetage d’un installateur Linux.
+- Correction de la suppression d’annotation qui conservait un identifiant emprunté après effacement de son stockage, ce qui pouvait corrompre l’historique du dossier.
+- Les éditions portables Windows et Linux conservent réglages, modèles locaux, plugins et journaux dans `UserData/` à côté de l’application. Extrayez toute l’archive dans un dossier accessible en écriture avant de lancer l’exécutable.
+- Accès aux modèles partagés par le client C++ CyModelHub, avec importation locale pour travailler hors ligne.
+- Manuel bilingue CyDoc 0.2.0 : tutoriels guidés, dépannage par symptôme, graphe d’investigation avec liens et schéma des fichiers du dossier.
 
 ## Limites actuelles
 

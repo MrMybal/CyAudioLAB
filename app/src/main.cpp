@@ -2,6 +2,7 @@
 #include "updater.hpp"
 
 #include <cy_audio_lab_tools/tools.hpp>
+#include <cyui/CyUI.h>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -21,6 +22,8 @@
 #ifndef CYAUDIOLAB_VERSION_TEXT
 #define CYAUDIOLAB_VERSION_TEXT "0.1.0"
 #endif
+
+static_assert(CYUI_VERSION_NUM >= 10300, "CyAudioLab Desktop requires CyUI 1.3.0 or newer.");
 
 namespace {
 
@@ -52,10 +55,12 @@ void translations() {
         {"ENF reference", "Référence ENF"}, {"C2PA sidecar", "Manifeste C2PA joint"}, {"Clear", "Effacer"},
         {"Models", "Modèles"}, {"Local model verified", "Modèle local vérifié"},
         {"Local model absent", "Modèle local absent"}, {"Shared model verified", "Modèle partagé vérifié"},
-        {"Shared model not ready", "Modèle partagé indisponible"},
+        {"Shared model absent", "Modèle absent du catalogue"}, {"Shared model not ready", "Modèle partagé indisponible"},
         {"CyModelHub unavailable", "CyModelHub inaccessible"}, {"Checking model catalog", "Consultation du catalogue"},
-        {"Refresh models", "Actualiser les modèles"}, {"Download model", "Télécharger le modèle"},
-        {"Import model file", "Importer un fichier modèle"}, {"Use shared model", "Utiliser le modèle partagé"},
+        {"Refresh models", "Actualiser les modèles"}, {"Install shared model", "Installer le modèle partagé"},
+        {"Import model file", "Importer un fichier modèle"}, {"Get CyModelHub", "Télécharger CyModelHub"},
+        {"Install CyModelHub or set CYMODELHUB_SERVICE to the service executable.",
+            "Installez CyModelHub ou indiquez l’exécutable du service dans CYMODELHUB_SERVICE."},
         {"Install the model in Settings.", "Installez le modèle dans les réglages."},
         {"Copy log", "Copier le journal"}, {"No events yet.", "Aucun événement."},
         {"Open audio files", "Fichiers audio"}, {"JSON files", "Fichiers JSON"}, {"HTML files", "Fichiers HTML"},
@@ -200,15 +205,20 @@ public:
     bool busy() const { return thread_.joinable(); }
 
     void start(auto work) {
+        start_controlled([work = std::move(work)](const audio::OperationControl&) mutable { return work(); });
+    }
+
+    void start_controlled(auto work) {
         if (busy()) return;
         progress_.reset();
         thread_ = std::jthread([this, work = std::move(work)](std::stop_token stop) mutable {
             WorkResult result;
             try {
-                result = audio::with_operation_control({stop, [&](const auto& event) {
+                const audio::OperationControl control{stop, [&](const auto& event) {
                     std::lock_guard lock(mutex_);
                     progress_ = ui::Progress::snapshot(event);
-                }}, [&] { return work(); });
+                }};
+                result = audio::with_operation_control(control, [&] { return work(control); });
             } catch (const audio::Error& error) {
                 if (error.code() == audio::ErrorCode::cancelled) result.cancelled = true;
                 else result.error = error.what();
@@ -341,7 +351,7 @@ public:
     Application(SDL_Window* window, fs::path data, Preferences preferences, bool audio_output)
         : window_(window), data_(std::move(data)), preferences_(std::move(preferences)),
           models_(data_ / "models"), session_(std::make_shared<app::Session>(app::empty_session(data_))), audio_output_(audio_output) {
-        refresh_models();
+        if (audio::onnx_available()) refresh_models();
         load_plugins();
     }
 
@@ -518,7 +528,7 @@ public:
         const auto* source = session_->source();
         const bool has_case = source || !session_->manifest.empty() || !session_->document.sources.empty();
         const auto inputs = ui::ToolInputs{inputs_.comparison, inputs_.enf_reference, inputs_.c2pa_sidecar, inputs_.plugin_reference,
-            catalog_.local};
+            catalog_.usable()};
         const auto case_path = session_->manifest.empty() ? std::string() : path_text(session_->manifest);
         ui::WorkbenchData data;
         data.source_revision = session_->revision;
@@ -662,24 +672,34 @@ private:
     }
 
     void refresh_models() {
-        jobs_.start([models = models_] {
+        jobs_.start_controlled([models = models_](const auto& control) {
             WorkResult result;
-            result.catalog = app::inspect_models(models);
+            result.catalog = app::inspect_models(models, control);
             result.quiet = true;
             return result;
         });
     }
 
-    void import_model(fs::path file = {}) {
+    void import_model(fs::path file) {
         if (jobs_.busy()) return;
         error_.clear();
         last_task_ = tr("Synthetic speech model");
-        jobs_.start([models = models_, file = std::move(file)] {
+        jobs_.start_controlled([models = models_, file = std::move(file)](const auto& control) {
             const auto& descriptor = audio::speech_detector_model();
-            if (file.empty()) static_cast<void>(models.download(descriptor));
-            else static_cast<void>(models.install(descriptor, file));
+            static_cast<void>(models.install(descriptor, file, control.stop));
             WorkResult result;
-            result.catalog = app::inspect_models(models);
+            result.catalog = app::inspect_models(models, control);
+            return result;
+        });
+    }
+
+    void install_shared_model() {
+        if (jobs_.busy()) return;
+        error_.clear();
+        last_task_ = tr("Synthetic speech model");
+        jobs_.start_controlled([models = models_](const auto& control) {
+            WorkResult result;
+            result.catalog = app::install_shared_model(models, control);
             return result;
         });
     }
@@ -757,7 +777,7 @@ private:
         case ui::FileAction::save_case: save(); break;
         case ui::FileAction::save_case_as: choose(Dialog::save_case); break;
         case ui::FileAction::replay_case:
-            run([models = models_, plugins = plugins_](auto& session) {
+            run([models = catalog_.for_analysis(models_), plugins = plugins_](auto& session) {
                 session.replay = std::make_shared<audio::CaseReplayReport>(audio::replay_case(session.document, session.directory, &models,
                     plugins.get()));
             }, tr_ui("Verify the case"));
@@ -892,10 +912,10 @@ private:
         } else if (request.tool == ui::Tool::enf && inputs_.enf_reference.empty()) {
             pending_analysis_ = request;
             choose(Dialog::enf);
-        } else if (request.tool == ui::Tool::synthetic_speech && !catalog_.local) {
+        } else if (request.tool == ui::Tool::synthetic_speech && !catalog_.usable()) {
             fail(tr("Install the model in Settings."));
         } else {
-            run([request, inputs = inputs_, models = models_](auto& session) { app::analyze(session, request, inputs, models); },
+            run([request, inputs = inputs_, models = catalog_.for_analysis(models_)](auto& session) { app::analyze(session, request, inputs, models); },
                 tr_ui(ui::tool_info(request.tool).label));
         }
     }
@@ -1133,7 +1153,7 @@ private:
         }
         if (cyui::beginModal(label("About CyAudioLab").c_str(), &show_about_, 520)) {
             cyui::heading("CyAudioLab", 1);
-            cyui::textDim("%s %s", tr("Version").c_str(), CYAUDIOLAB_VERSION_TEXT);
+            cyui::textDim("%s %s · CyUI %s", tr("Version").c_str(), CYAUDIOLAB_VERSION_TEXT, CYUI_VERSION);
             ImGui::PushTextWrapPos(0);
             ImGui::TextUnformatted(tr("Local audio investigation: signal examination, forensic analyses, reproducible case files and reports.").c_str());
             ImGui::PopTextWrapPos();
@@ -1146,7 +1166,7 @@ private:
     void licenses() {
         const auto& descriptor = audio::speech_detector_model();
         cyui::sectionTitle(tr("Licenses").c_str());
-        cyui::textDim("%s · MIT   |   CyToolsCore · MIT   |   CyUI · MIT   |   Dear ImGui · MIT", tr("Engine and application").c_str());
+        cyui::textDim("%s · MIT   |   CyModelHub Client · MIT   |   CyUI · MIT   |   Dear ImGui · MIT", tr("Engine and application").c_str());
         cyui::textDim("SDL · zlib   |   FFmpeg · LGPL   |   %s AASIST · %s", tr("Model").c_str(), descriptor.license.c_str());
     }
 
@@ -1309,25 +1329,29 @@ private:
                 cyui::badge(tr(catalog_.local ? "Local model verified" : "Local model absent").c_str(),
                     catalog_.local ? cyui::Tone::success : cyui::Tone::warning);
                 cyui::property("CyModelHub");
-                constexpr std::array hub_status{"Checking model catalog", "Shared model not ready", "Shared model verified", "CyModelHub unavailable"};
+                constexpr std::array hub_status{"Checking model catalog", "Shared model absent", "Shared model not ready",
+                    "Shared model verified", "CyModelHub unavailable"};
                 const auto hub = static_cast<std::size_t>(catalog_.hub);
-                cyui::badge(tr(hub_status[std::min<std::size_t>(hub, 3)]).c_str(),
-                    catalog_.hub == app::HubState::ready ? cyui::Tone::success : catalog_.hub == app::HubState::unavailable ? cyui::Tone::neutral : cyui::Tone::info);
-                if (!catalog_.detail.empty()) cyui::tooltip(catalog_.detail.c_str());
+                cyui::badge(tr(hub_status[hub]).c_str(),
+                    catalog_.hub == app::HubState::ready ? cyui::Tone::success : catalog_.hub == app::HubState::unavailable ? cyui::Tone::warning : cyui::Tone::info);
+                if (!catalog_.shared_file.empty()) cyui::tooltip(path_text(catalog_.shared_file).c_str());
+                else if (!catalog_.detail.empty()) cyui::tooltip(catalog_.detail.c_str());
                 cyui::endProperties();
             }
             if (!audio::onnx_available()) cyui::callout(cyui::Tone::info, tr("ONNX Runtime is unavailable in this build.").c_str());
+            if (catalog_.hub == app::HubState::unavailable) {
+                cyui::callout(cyui::Tone::warning, tr("Install CyModelHub or set CYMODELHUB_SERVICE to the service executable.").c_str());
+                if (cyui::button(label("Get CyModelHub").c_str()) && !SDL_OpenURL("https://github.com/MrMybal/CyModelHub/releases/latest")) {
+                    fail(SDL_GetError());
+                }
+            }
             const cyui::ScopedDisabled disabled(jobs_.busy() || !audio::onnx_available());
             if (cyui::button(label("Refresh models").c_str())) refresh_models();
             ImGui::SameLine();
             if (cyui::button(label("Import model file").c_str())) choose(Dialog::model);
-            if (!catalog_.local) {
+            if (catalog_.can_install && !catalog_.usable()) {
                 ImGui::SameLine();
-                if (cyui::primaryButton(label("Download model").c_str())) import_model();
-                if (catalog_.hub == app::HubState::ready) {
-                    ImGui::SameLine();
-                    if (cyui::button(label("Use shared model").c_str())) import_model(catalog_.shared_file);
-                }
+                if (cyui::primaryButton(label("Install shared model").c_str())) install_shared_model();
             }
             cyui::endSection();
         }
@@ -1390,6 +1414,24 @@ DesktopArgs parse_arguments(int argc, char** argv) {
 int desktop(DesktopArgs args) {
     if (!SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(SDL_GetError());
     struct SDLGuard { ~SDLGuard() { SDL_Quit(); } } sdl;
+    if (args.data.empty()) {
+        if (const auto* base = SDL_GetBasePath()) {
+            const auto root = make_path(base);
+            std::error_code error;
+            const auto marker = root / "_cyinstall" / "portable.json";
+            if (fs::is_regular_file(marker, error)) {
+                std::ifstream input(marker);
+                const auto identity = nlohmann::json::parse(input);
+                if (identity.value("portable_format", 0) != 1 || identity.value("app_id", "") != "mrmybal.cyaudiolab")
+                    throw std::runtime_error("Invalid CyAudioLab portable marker");
+                const auto portable_root = fs::weakly_canonical(root);
+                args.data = fs::weakly_canonical(root / "UserData");
+                const auto relative = args.data.lexically_relative(portable_root);
+                if (relative.empty() || relative.is_absolute() || *relative.begin() == "..")
+                    throw std::runtime_error("Portable data directory escapes the application folder");
+            }
+        }
+    }
     app::Updater updater(args.data);
     const bool audio_output = SDL_InitSubSystem(SDL_INIT_AUDIO);
     if (args.data.empty()) {

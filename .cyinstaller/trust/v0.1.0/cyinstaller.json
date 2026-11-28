@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "app": {
+    "id": "mrmybal.cyaudiolab",
+    "name": "CyAudioLab",
+    "publisher": "CyberAlien",
+    "description": {
+      "en": "Audio investigation and reproducible forensic reports",
+      "fr": "Investigation audio et rapports forensiques reproductibles"
+    }
+  },
+  "source": {"github": "MrMybal/CyAudioLAB"},
+  "platforms": {
+    "windows": {"archs": ["x64"], "main_executable": "CyAudioLab.exe"}
+  },
+  "install": {"scopes": ["user"], "default_scope": "user"},
+  "paths": {
+    "config": "{appdata}/CyLabs/CyAudioLab/settings",
+    "data": "{appdata}/CyLabs/CyAudioLab/jobs",
+    "cache": "{appdata}/CyLabs/CyAudioLab/models",
+    "logs": "{appdata}/CyLabs/CyAudioLab/logs",
+    "extra": [{"path": "{appdata}/CyLabs/CyAudioLab/plugins", "category": "data"}]
+  },
+  "prerequisites": [{"id": "vcredist-2015-2022", "arch": "x64", "min_version": "14.40"}],
+  "integration": {
+    "shortcuts": [{"location": "start_menu", "name": "{app.name}", "target": "{install_dir}/CyAudioLab.exe"}]
+  },
+  "update": {"channels": ["stable"], "check_interval_hours": 24, "confirm_startup": true},
+  "signing": {"publisher_key": "ed25519:ZgixQE6N90kpAeFZO3PSX+gbHeMHromfo1jjWsxs4Yk="}
+}

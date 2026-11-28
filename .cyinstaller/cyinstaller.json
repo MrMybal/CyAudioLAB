@@ -9,22 +9,69 @@
       "fr": "Investigation audio et rapports forensiques reproductibles"
     }
   },
-  "source": {"github": "MrMybal/CyAudioLAB"},
-  "platforms": {
-    "windows": {"archs": ["x64"], "main_executable": "CyAudioLab.exe"}
+  "source": {
+    "github": "MrMybal/CyAudioLAB"
   },
-  "install": {"scopes": ["user"], "default_scope": "user"},
+  "platforms": {
+    "windows": {
+      "archs": [
+        "x64"
+      ],
+      "main_executable": "CyAudioLab.exe"
+    }
+  },
+  "install": {
+    "scopes": [
+      "user"
+    ],
+    "default_scope": "user"
+  },
+  "portable": {
+    "windows": true,
+    "config": "UserData/settings",
+    "data": "UserData/jobs",
+    "cache": "UserData/models",
+    "logs": "UserData/logs",
+    "preserve": [
+      "UserData/plugins"
+    ]
+  },
   "paths": {
     "config": "{appdata}/CyLabs/CyAudioLab/settings",
     "data": "{appdata}/CyLabs/CyAudioLab/jobs",
     "cache": "{appdata}/CyLabs/CyAudioLab/models",
     "logs": "{appdata}/CyLabs/CyAudioLab/logs",
-    "extra": [{"path": "{appdata}/CyLabs/CyAudioLab/plugins", "category": "data"}]
+    "extra": [
+      {
+        "path": "{appdata}/CyLabs/CyAudioLab/plugins",
+        "category": "data"
+      }
+    ]
   },
-  "prerequisites": [{"id": "vcredist-2015-2022", "arch": "x64", "min_version": "14.40"}],
+  "prerequisites": [
+    {
+      "id": "vcredist-2015-2022",
+      "arch": "x64",
+      "min_version": "14.40"
+    }
+  ],
   "integration": {
-    "shortcuts": [{"location": "start_menu", "name": "{app.name}", "target": "{install_dir}/CyAudioLab.exe"}]
+    "shortcuts": [
+      {
+        "location": "start_menu",
+        "name": "{app.name}",
+        "target": "{install_dir}/CyAudioLab.exe"
+      }
+    ]
   },
-  "update": {"channels": ["stable"], "check_interval_hours": 24, "confirm_startup": true},
-  "signing": {"publisher_key": "ed25519:ZgixQE6N90kpAeFZO3PSX+gbHeMHromfo1jjWsxs4Yk="}
+  "update": {
+    "channels": [
+      "stable"
+    ],
+    "check_interval_hours": 24,
+    "confirm_startup": true
+  },
+  "signing": {
+    "mode": "github"
+  }
 }

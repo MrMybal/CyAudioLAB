@@ -28,6 +28,8 @@ class ModelStore {
 public:
     CYAUDIOLAB_API explicit ModelStore(std::filesystem::path directory);
 
+    // Returns a store that prefers this shared file for the given model. The file is verified on use and is read-only.
+    [[nodiscard]] CYAUDIOLAB_API ModelStore with_read_only_model(const ModelDescriptor& model, std::filesystem::path path) const;
     [[nodiscard]] CYAUDIOLAB_API std::optional<std::filesystem::path> installed(const ModelDescriptor& model) const;
     [[nodiscard]] CYAUDIOLAB_API std::filesystem::path install(const ModelDescriptor& model,
         const std::filesystem::path& downloaded_file, std::stop_token stop = {}) const;
@@ -35,7 +37,12 @@ public:
         const DownloadProgress& progress = {}, std::stop_token stop = {}, const ModelTransport& transport = {}) const;
 
 private:
+    struct SharedModel {
+        std::string sha256;
+        std::filesystem::path path;
+    };
     std::filesystem::path directory_;
+    std::optional<SharedModel> shared_;
 };
 
 enum class ModelAssessment { inconclusive, lower_score, higher_score, watermark_present, watermark_absent };

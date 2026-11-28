@@ -231,9 +231,11 @@ void roundtrip(const fs::path& work) {
     save_annotation(session, {{}, initial_sha, session.stream, {500, 550}, selection.band, {}, "mark", "notes", {}});
     save_annotation(session, {{}, initial_sha, session.stream, {700, 700}, {}, {}, "point", {}, {}});
     require(session.document.annotations.size() == 2, "Annotations were not added");
+    const auto deleted_id = session.document.annotations.back().id;
     delete_annotation(session, session.document.annotations.back().id);
     require(session.document.annotations.size() == 1 && session.document.annotations.front().label == "mark"
-        && session.document.history.back().operation == "annotation-delete", "Annotation deletion was not recorded");
+        && session.document.history.back().operation == "annotation-delete"
+        && session.document.history.back().parameters == Tags{{"id", deleted_id}}, "Annotation deletion was not recorded");
     {
         // Case details and report settings are saved without invalidating a verification.
         auto edited = session;

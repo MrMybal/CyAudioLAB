@@ -12,7 +12,7 @@ if(app_dlls)
     file(COPY ${app_dlls} DESTINATION "${bin}")
 endif()
 file(GET_RUNTIME_DEPENDENCIES EXECUTABLES "${executable}"
-    DIRECTORIES "$<TARGET_FILE_DIR:CyTools::Communication>" "$<TARGET_FILE_DIR:cy_audio_lab>" "$<TARGET_FILE_DIR:SDL3::SDL3>" ${sdk_dirs}
+    DIRECTORIES "$<TARGET_FILE_DIR:cy_audio_lab>" "$<TARGET_FILE_DIR:SDL3::SDL3>" ${sdk_dirs}
     PRE_EXCLUDE_REGEXES "^(api|ext)-ms-"
     POST_EXCLUDE_REGEXES "[/\\\\][Ww]indows[/\\\\][Ss]ystem32[/\\\\]"
     RESOLVED_DEPENDENCIES_VAR resolved UNRESOLVED_DEPENDENCIES_VAR unresolved)

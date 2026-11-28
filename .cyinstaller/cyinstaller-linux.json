@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "app": {
+    "id": "mrmybal.cyaudiolab",
+    "name": "CyAudioLab",
+    "publisher": "CyberAlien",
+    "description": {
+      "en": "Audio investigation and reproducible forensic reports",
+      "fr": "Investigation audio et rapports forensiques reproductibles"
+    }
+  },
+  "source": {
+    "github": "MrMybal/CyAudioLAB"
+  },
+  "platforms": {
+    "linux": {
+      "archs": [
+        "x64"
+      ],
+      "main_executable": "CyAudioLab"
+    }
+  },
+  "install": {
+    "scopes": [
+      "user"
+    ],
+    "default_scope": "user"
+  },
+  "portable": {
+    "linux": true,
+    "config": "UserData/settings",
+    "data": "UserData/jobs",
+    "cache": "UserData/models",
+    "logs": "UserData/logs",
+    "preserve": [
+      "UserData/plugins"
+    ]
+  },
+  "paths": {
+    "config": "{localappdata}/CyLabs/CyAudioLab/settings",
+    "data": "{localappdata}/CyLabs/CyAudioLab/jobs",
+    "cache": "{localappdata}/CyLabs/CyAudioLab/models",
+    "logs": "{localappdata}/CyLabs/CyAudioLab/logs",
+    "extra": [
+      {
+        "path": "{localappdata}/CyLabs/CyAudioLab/plugins",
+        "category": "data"
+      }
+    ]
+  },
+  "prerequisites": [
+    {
+      "id": "ffmpeg-6-runtime",
+      "reason": {
+        "en": "Decodes and encodes audio",
+        "fr": "Décode et encode l’audio"
+      },
+      "definition": {
+        "name": "FFmpeg 6",
+        "detect": [
+          {
+            "type": "package"
+          }
+        ],
+        "source": {
+          "type": "system_package",
+          "packages": {
+            "apt": "libavformat60"
+          }
+        }
+      }
+    }
+  ],
+  "integration": {
+    "shortcuts": [
+      {
+        "location": "start_menu",
+        "name": "{app.name}",
+        "target": "{install_dir}/CyAudioLab"
+      }
+    ]
+  },
+  "update": {
+    "channels": [
+      "stable"
+    ],
+    "check_interval_hours": 24,
+    "confirm_startup": true
+  },
+  "signing": {
+    "mode": "github"
+  },
+  "linux_packages": {
+    "run": true,
+    "deb": {
+      "enabled": true,
+      "package": "cyaudiolab",
+      "maintainer": "CyberAlien <9800352+MrMybal@users.noreply.github.com>",
+      "depends": "libavformat60, libavcodec60, libavutil58, libswresample4, libcurl4t64, libc6 (>= 2.39), libstdc++6, libx11-6",
+      "section": "sound",
+      "apt": {
+        "enabled": false
+      }
+    }
+  }
+}

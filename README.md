@@ -10,7 +10,7 @@
     <td width="400" align="center"></td>
     <td width="300" align="right" valign="top">
       <sub>Project license</sub><br><a href="LICENSE"><strong>MIT</strong></a><br>
-      <sub>Version</sub><br><a href="VERSION.md"><strong>0.1.0</strong></a><br>
+      <sub>Version</sub><br><a href="VERSION.md"><strong>0.1.2</strong></a><br>
       <strong>IN DEVELOPMENT</strong>
     </td>
   </tr>
@@ -20,7 +20,7 @@
 
 CyAudioLab is a C++20 toolkit for local audio investigation. Inspect a recording in the standalone application, embed its CyUI panels in a desktop tool, or link the audio engine directly from your own code.
 
-The standalone Windows x64 build has been tested locally. See the [version notes](VERSION.md) for the validated workflows and current limits.
+The desktop application targets Windows x64 and Ubuntu 24.04 x86_64. See the [version notes](VERSION.md) for the validated workflows and current limits.
 
 [![CyAudioLab showing a waveform, spectrogram, spectrum and analysis controls](.CyDocBuild/assets/workbench.png)](.CyDocBuild/assets/workbench.png)
 
@@ -38,12 +38,18 @@ The standalone Windows x64 build has been tested locally. See the [version notes
 
 ## Installation
 
+[Downloads 0.1.2](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.2): [Windows setup](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-setup.exe) · [Windows portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-portable.zip) · [Linux .run](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-setup.run) · [Linux .deb](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64.deb) · [Linux portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-portable.zip)
+
+Distribution uses explicit CyInstaller **GitHub mode**: HTTPS and SHA-256, with no cryptographic release signature. This repository is private: sign in to download these offline distributions. Online update checks/downloads need assets readable without authentication; no token is embedded. Existing Ed25519 installations require the [manual migration](Documentation/Documentation.html#/en/updates/migration).
+
+The desktop distributions include an offline installer and a portable ZIP for each platform. Extract the entire portable ZIP to a writable folder, then launch `CyAudioLab.exe` on Windows or `./CyAudioLab` on Linux. The portable edition keeps its settings, local models, plugins and logs under `UserData/` beside the executable. Cases and original recordings stay at the locations you choose. On Ubuntu 24.04, install `libavformat60` if the FFmpeg 6 runtime is missing; the portable edition still uses the system's runtime libraries.
+
 | Target | Use |
 | --- | --- |
 | `CyAudioLab::Core` | The C++20 engine and installed CMake package |
 | `CyAudioLab::UI` | Embeddable CyUI panels with Core |
 | `CyAudioLab::Tools` | Built-in analysis and processing plugins, built with CyDSP |
-| `CyAudioLab` | Standalone SDL3 application using the native CyToolsCore SDK for model discovery |
+| `CyAudioLab` | Standalone SDL3 application with the CyModelHub client for shared models |
 
 ```sh
 git clone https://github.com/MrMybal/CyAudioLAB.git
@@ -66,9 +72,9 @@ The project's source is licensed under [MIT](LICENSE). Dependencies and model we
 | [FFmpeg](https://ffmpeg.org/) | [SDK build terms](https://ffmpeg.org/legal.html) | Core decoding and encoding inspection |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](https://github.com/nlohmann/json/blob/develop/LICENSE.MIT) | JSON persistence |
 | [CyUI and Dear ImGui](https://github.com/MrMybal/CyUI) | [CyUI MIT](https://github.com/MrMybal/CyUI/blob/main/LICENSE), [Dear ImGui MIT](https://github.com/ocornut/imgui/blob/master/LICENSE.txt) | Optional embeddable panels and desktop interface |
-| [SDL3](https://github.com/libsdl-org/SDL) and [CyToolsCore](https://github.com/MrMybal/CyToolsCore) | [zlib](https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt), [MIT](https://github.com/MrMybal/CyToolsCore/blob/main/LICENSE) | Desktop platform and native model discovery client |
+| [SDL3](https://github.com/libsdl-org/SDL) and [CyModelHub Client](https://github.com/MrMybal/CyModelHub) | [zlib](https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt), [MIT](https://github.com/MrMybal/CyModelHub/blob/main/LICENSE-MIT) | Desktop platform and shared model client |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [c2pa-rs](https://github.com/contentauth/c2pa-rs) | [ONNX Runtime MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE), [c2pa-rs notices](https://github.com/contentauth/c2pa-rs#license) | Optional model inference and provenance verification |
 | [CyDSP](https://github.com/MrMybal/CyDSP) | [MIT](https://github.com/MrMybal/CyDSP/blob/main/LICENSE) | Built-in analysis and processing plugins |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](.CyDocBuild/vendor/CyDoc-LICENSE.txt) | Offline manual generator and reader |
 
-Open [Documentation.html](Documentation/Documentation.html) from a local checkout to read the bilingual manual. [Regenerate the manual](.CyDocBuild/README.md)
+Open [Documentation.html](Documentation/Documentation.html) from a local checkout to read the complete English and French manual with the **CyDoc 0.2.0** reader. Start with [your first investigation](Documentation/Documentation.html#/en/quickstart), follow [signal analysis](Documentation/Documentation.html#/en/analysis) or use [troubleshooting](Documentation/Documentation.html#/en/troubleshooting). The manual includes a linked investigation graph, a case-file diagram and a noise reduction tutorial. Keep the entire `Documentation/` folder together for offline reading. [Regenerate the manual](.CyDocBuild/README.md)

@@ -4,9 +4,14 @@ title: Isoler et analyser les sons
 description: Régions du spectrogramme, chaîne de traitements et outils d’analyse intégrés.
 section: Investigation
 order: 15
-revision: 1
-sourceRevision: 1
+parent: analysis
+previous: analysis
+next: evidence
+kind: guide
+sourceRevision: 2
 ---
+
+Choisissez d’abord une tâche : [isoler un son](doc:tools#regions), [réduire un bruit continu](doc:tools#noise-walkthrough), [chercher des traces de montage](doc:tools#authenticity) ou [mesurer des niveaux et tonalités](doc:tools#measurement-tools). Le catalogue suivant explique ce que mesure chaque outil et les limites de son interprétation.
 
 ## Entourer un son sur le spectrogramme {#regions}
 
@@ -47,6 +52,16 @@ Ajoutez ces étapes à la chaîne de **Traitements**. Chaque étape affiche ses 
 - **Annulation d’une référence** retire de la pièce un son connu, comme une chanson ou une émission de radio ou de télévision. Il lui faut l’enregistrement de référence, à choisir dans **Enregistrement de référence**, dans les réglages de l’étape ou dans **Réglages > Fichiers complémentaires des analyses**. Il trouve où la pièce se situe dans la référence, puis un filtre adaptatif soustrait la référence telle qu’elle a atteint le micro. Les tonalités stables de la pièce peuvent perdre environ 1 dB.
 - **Sélection spectrale** garde seulement, ou retire, les régions tracées sur le spectrogramme. Les boutons des régions l’utilisent.
 - **Séparation harmonique et percussive** garde les sons tenus (voix, tonalités) ou les sons brefs (clics, impacts, pas).
+
+## Tutoriel : réduire un bruit de fond continu {#noise-walkthrough}
+
+**Objectif :** rendre un passage plus audible en conservant l’original et la méthode de traitement. Partez d’un enregistrement ouvert contenant le son recherché et un court passage du même bruit de fond seul. Sans un tel échantillon, le filtre peut en estimer un, mais contrôlez soigneusement ses artefacts.
+
+```steps
+{"items":[{"title":"Apprendre le bruit","body":"Sélectionnez le passage de bruit seul sur la forme d’onde. Ajoutez **Réduction de bruit** aux **Traitements**, ouvrez ses réglages et choisissez **Utiliser la sélection** comme échantillon de bruit.","result":"L’étape dispose d’un échantillon de bruit issu de cet enregistrement.","troubleshooting":"Choisissez un échantillon sans parole ni son à préserver ; ces composantes risqueraient aussi d’être atténuées."},{"title":"Comparer le résultat d’écoute","body":"Sélectionnez le passage d’intérêt. Écoutez-le avec l’étape activée, puis désactivez-la et réécoutez. Réglez la force avec modération.","result":"Vous pouvez comparer l’écoute traitée et originale au même passage. N’augmentez plus la force lorsque la parole ou les transitoires se déforment."},{"title":"Conserver la dérivation","body":"Utilisez **Enregistrer le passage traité dans le dossier**, puis sauvegardez le dossier. Ajoutez une annotation expliquant l’utilité de l’extrait.","result":"Un WAV mono dérivé et ses réglages de traitement sont enregistrés. La vérification peut le recalculer ; l’original reste inchangé.","troubleshooting":"Conservez le fichier dérivé avec le répertoire **cyaudiolab-assets/** du manifeste. Voir [les fichiers du dossier](doc:evidence#case-files)."}]}
+```
+
+Pour un son localisé en temps et en fréquence, utilisez plutôt [les régions du spectrogramme](doc:tools#regions). Aucune des deux méthodes ne démontre l’authenticité ; fondez les conclusions sur l’original et les mesures enregistrées.
 
 ## Outils d’authenticité {#authenticity}
 

@@ -1,5 +1,23 @@
 find_package(SDL3 3.2 CONFIG REQUIRED)
-find_package(CyToolsCommunication 0.14 CONFIG REQUIRED)
+
+set(CYAUDIOLAB_CYMODELHUB_SOURCE_DIR "" CACHE PATH "CyModelHub source checkout for the C++ client")
+if(NOT TARGET CyModelHub::Client)
+    if(NOT EXISTS "${CYAUDIOLAB_CYMODELHUB_SOURCE_DIR}/include/cymodelhub/client.hpp")
+        message(FATAL_ERROR "Set CYAUDIOLAB_CYMODELHUB_SOURCE_DIR to a CyModelHub source checkout.")
+    endif()
+    if(NOT TARGET nlohmann_json::nlohmann_json)
+        add_library(cy_audio_lab_hub_json INTERFACE)
+        target_include_directories(cy_audio_lab_hub_json SYSTEM INTERFACE "${CYAUDIOLAB_JSON_INCLUDE_DIR}")
+        add_library(nlohmann_json::nlohmann_json ALIAS cy_audio_lab_hub_json)
+    endif()
+    function(cy_audio_lab_add_modelhub_client)
+        set(CYMODELHUB_BUILD_SERVICE OFF)
+        set(CYMODELHUB_BUILD_APP OFF)
+        set(CYMODELHUB_BUILD_TESTS OFF)
+        add_subdirectory("${CYAUDIOLAB_CYMODELHUB_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/modelhub" EXCLUDE_FROM_ALL)
+    endfunction()
+    cy_audio_lab_add_modelhub_client()
+endif()
 
 set(CYAUDIOLAB_IMGUI_SDL_DIR "${CYAUDIOLAB_CYUI_SOURCE_DIR}/third_party/imgui-sdl3" CACHE PATH
     "Directory containing the Dear ImGui SDL3 platform and SDLRenderer3 backends")
@@ -8,7 +26,7 @@ if(NOT EXISTS "${CYAUDIOLAB_IMGUI_SDL_DIR}/imgui_impl_sdlrenderer3.cpp")
 endif()
 
 add_library(cy_audio_lab_app_session STATIC src/session.cpp src/listening.cpp src/model_catalog.cpp)
-target_link_libraries(cy_audio_lab_app_session PUBLIC CyAudioLab::UI CyAudioLab::Tools PRIVATE CyTools::Communication)
+target_link_libraries(cy_audio_lab_app_session PUBLIC CyAudioLab::UI CyAudioLab::Tools PRIVATE CyModelHub::Client)
 target_include_directories(cy_audio_lab_app_session PUBLIC src PRIVATE "${CYAUDIOLAB_JSON_INCLUDE_DIR}")
 
 add_executable(CyAudioLab WIN32 MACOSX_BUNDLE src/main.cpp src/updater.cpp
@@ -27,7 +45,23 @@ foreach(target IN ITEMS cy_audio_lab_app_session CyAudioLab)
     endif()
 endforeach()
 
-install(TARGETS CyAudioLab RUNTIME DESTINATION . COMPONENT Desktop BUNDLE DESTINATION . COMPONENT Desktop)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(CyAudioLab PROPERTIES INSTALL_RPATH "$ORIGIN/lib")
+    install(TARGETS CyAudioLab RUNTIME_DEPENDENCY_SET cyaudiolab_linux_runtime RUNTIME DESTINATION . COMPONENT Desktop)
+    install(RUNTIME_DEPENDENCY_SET cyaudiolab_linux_runtime
+        PRE_EXCLUDE_REGEXES "^linux-vdso"
+        POST_INCLUDE_REGEXES "/lib(cy_audio_lab|SDL3|c2pa_c|onnxruntime)\\.so(\\..*)?$"
+        POST_EXCLUDE_REGEXES ".*"
+        LIBRARY DESTINATION lib COMPONENT Desktop)
+    if(CYAUDIOLAB_ENABLE_ONNX)
+        get_filename_component(onnx_dir "${OnnxRuntime_LIBRARY}" DIRECTORY)
+        if(EXISTS "${onnx_dir}/libonnxruntime_providers_shared.so")
+            install(FILES "${onnx_dir}/libonnxruntime_providers_shared.so" DESTINATION lib COMPONENT Desktop)
+        endif()
+    endif()
+else()
+    install(TARGETS CyAudioLab RUNTIME DESTINATION . COMPONENT Desktop BUNDLE DESTINATION . COMPONENT Desktop)
+endif()
 install(FILES README.md DESTINATION . RENAME LISEZ-MOI.md COMPONENT Desktop)
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/Documentation" DESTINATION . COMPONENT Desktop)
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION licences RENAME CyAudioLab-MIT.txt COMPONENT Desktop)
@@ -42,9 +76,11 @@ if(EXISTS "${CYAUDIOLAB_CYDSP_SOURCE_DIR}/LICENSE")
     install(FILES "${CYAUDIOLAB_CYDSP_SOURCE_DIR}/LICENSE" DESTINATION licences RENAME CyDSP-MIT.txt COMPONENT Desktop)
 endif()
 install(DIRECTORY DESTINATION plugins COMPONENT Desktop)
-get_filename_component(cytools_prefix "${CyToolsCommunication_DIR}/../../.." ABSOLUTE)
-if(IS_DIRECTORY "${cytools_prefix}/share/licenses/CyToolsCommunication")
-    install(DIRECTORY "${cytools_prefix}/share/licenses/CyToolsCommunication/" DESTINATION licences/CyToolsCore COMPONENT Desktop)
+get_target_property(modelhub_source CyModelHub::Client SOURCE_DIR)
+if(EXISTS "${modelhub_source}/LICENSE-MIT")
+    install(FILES "${modelhub_source}/LICENSE-MIT" DESTINATION licences RENAME CyModelHub-Client-MIT.txt COMPONENT Desktop)
+    install(FILES "${modelhub_source}/third_party/nlohmann/LICENSE.MIT"
+        DESTINATION licences RENAME nlohmann-json-MIT.txt COMPONENT Desktop)
 endif()
 file(TO_CMAKE_PATH "${FFmpeg_ROOT}" ffmpeg_sdk)
 if(EXISTS "${ffmpeg_sdk}/LICENSE.txt")
@@ -113,4 +149,18 @@ if(CYAUDIOLAB_BUILD_TESTS)
         "-Dapp=$<TARGET_FILE:CyAudioLab>" "-Dtester=$<TARGET_FILE:cy_audio_lab_app_test>"
         "-Doutput=${CMAKE_CURRENT_BINARY_DIR}/test-desktop" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop.cmake")
     set_tests_properties(cy_audio_lab.app_desktop PROPERTIES TIMEOUT 55)
+
+    set(CYAUDIOLAB_TEST_CYMODELHUB_SERVICE "" CACHE FILEPATH "CyModelHub service executable for the isolated catalogue test")
+    if(CYAUDIOLAB_ENABLE_ONNX AND CYAUDIOLAB_TEST_CYMODELHUB_SERVICE AND CYAUDIOLAB_TEST_SPEECH_MODEL AND CYAUDIOLAB_TEST_SPEECH_AUDIO)
+        add_executable(cy_audio_lab_app_catalog_test tests/model_catalog.cpp)
+        target_link_libraries(cy_audio_lab_app_catalog_test PRIVATE cy_audio_lab_app_session CyModelHub::Client)
+        set_target_properties(cy_audio_lab_app_catalog_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+        add_dependencies(cy_audio_lab_app_catalog_test CyAudioLab)
+        add_test(NAME cy_audio_lab.app_catalog COMMAND "${CMAKE_COMMAND}"
+            "-Dtester=$<TARGET_FILE:cy_audio_lab_app_catalog_test>"
+            "-Dservice=${CYAUDIOLAB_TEST_CYMODELHUB_SERVICE}" "-Daudio=${CYAUDIOLAB_TEST_SPEECH_AUDIO}"
+            "-Dmodel=${CYAUDIOLAB_TEST_SPEECH_MODEL}" "-Doutput=${CMAKE_CURRENT_BINARY_DIR}/test-catalog"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/model_catalog.cmake")
+        set_tests_properties(cy_audio_lab.app_catalog PROPERTIES TIMEOUT 90)
+    endif()
 endif()

@@ -4,7 +4,10 @@ title: Extend with plugins
 description: Add analysis and processing tools, and keep cases reproducible.
 section: Reference
 order: 40
-revision: 1
+previous: troubleshooting
+next: updates
+kind: guide
+revision: 3
 ---
 
 ## Built-in and external tools {#plugin-kinds}
@@ -18,12 +21,14 @@ External plugins show "external" next to their name in the tool list.
 
 ## Install a plugin {#install}
 
-Copy the plugin library (`.dll` on Windows) into one of these folders, then restart CyAudioLab:
+Copy the plugin library (`.dll` on Windows, `.so` on Linux) built for your platform into one of these folders, then restart CyAudioLab:
 
-- the `plugins` folder next to `CyAudioLab.exe`, for every user of this installation;
+- the `plugins` folder next to the CyAudioLab executable, for every user of this installation;
 - the `plugins` folder of your CyAudioLab data, for your account only.
 
 **Settings > Plugins** lists every loaded tool with its kind, version and origin, opens both folders and shows the libraries that could not be loaded and why. A tool whose identifier is already taken is refused.
+
+If a library is missing from the list, follow [plugin troubleshooting](doc:troubleshooting#plugins). Installing a different revision does not make an old case reproducible: keep the exact library used by that case.
 
 ## Reproducibility {#plugin-replay}
 
