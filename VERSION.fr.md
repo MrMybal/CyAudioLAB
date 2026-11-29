@@ -4,11 +4,13 @@
 
 **En développement.** Le dépôt contient le moteur C++20, les panneaux CyUI intégrables et l’application de bureau autonome. Les builds Windows x64 et Ubuntu 24.04 x86_64 ont été testés localement, Linux étant compilé sous WSL. Les contrôles couvrent ouverture audio, analyse, enregistrement et réouverture du dossier, rejeu, export et lecture via une sortie SDL de test. Les installateurs et distributions portables sont testés dans des profils isolés ; le rendu Linux est exercé sous Xvfb.
 
+Correction du paquetage (2026-11-29) : les binaires et la version de l’application restent inchangés. Les installateurs autorisent explicitement un dossier personnalisé et conservent le dossier CyAudioLab ainsi que son parent habituel.
+
 ## Changements de la version 0.1.2
 
 - Moteurs officiels CyInstaller vérifiés par SHA-256 ; mode GitHub explicite sans clé de signature.
 - Installateur Windows, Linux .run/.deb et éditions portables ; aucun dépôt APT éditeur.
-- Réinstallation avec conservation des données pour les anciennes installations Ed25519 ; le dépôt privé empêche les mises à jour anonymes en ligne.
+- Réinstallation avec conservation des données pour les anciennes installations Ed25519 ; les fichiers de release sont désormais lisibles anonymement pour les mises à jour en ligne.
 
 Les fonctions suivantes, préparées avec la version 0.1.1, sont incluses :
 

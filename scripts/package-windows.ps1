@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string] $Output,
     [string] $CMake = 'cmake',
     [string] $Previous,
+    [switch] $SkipBuild,
     [switch] $WebSetup
 )
 
@@ -24,8 +25,10 @@ $payload = Join-Path $build ('cyinstaller/payload-' + [guid]::NewGuid().ToString
 
 & $engine manifest validate $manifest
 if ($LASTEXITCODE -ne 0) { throw 'Manifeste CyInstaller invalide.' }
-& $CMake --build $build --config Release --target CyAudioLab
-if ($LASTEXITCODE -ne 0) { throw 'La compilation de CyAudioLab a échoué.' }
+if (!$SkipBuild) {
+    & $CMake --build $build --config Release --target CyAudioLab
+    if ($LASTEXITCODE -ne 0) { throw 'La compilation de CyAudioLab a échoué.' }
+}
 & $CMake --install $build --config Release --component Desktop --prefix $payload
 if ($LASTEXITCODE -ne 0) { throw 'La préparation du dossier Desktop a échoué.' }
 

@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+skip_build=false
+if [[ ${1:-} == --skip-build ]]; then
+    skip_build=true
+    shift
+fi
+
 if (( $# < 3 || $# > 4 )); then
-    echo "Usage: bash scripts/package-linux.sh BUILD_DIR CYINSTALL OUTPUT [PREVIOUS_UPDATE_JSON]" >&2
+    echo "Usage: bash scripts/package-linux.sh [--skip-build] BUILD_DIR CYINSTALL OUTPUT [PREVIOUS_UPDATE_JSON]" >&2
     exit 2
 fi
 if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
@@ -26,7 +32,9 @@ if [[ -z "$version" || ! -x "$engine" || ! -x "$(dirname -- "$engine")/cyinstall
 fi
 
 "$engine" manifest validate "$manifest"
-cmake --build "$build" --config Release --target CyAudioLab
+if [[ $skip_build == false ]]; then
+    cmake --build "$build" --config Release --target CyAudioLab
+fi
 payload=$(mktemp -d "$build/cyaudiolab-payload.XXXXXXXX")
 staging=$(mktemp -d "$build/cyaudiolab-release.XXXXXXXX")
 trap 'rm -rf -- "$payload" "$staging"' EXIT

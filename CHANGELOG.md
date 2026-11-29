@@ -2,6 +2,8 @@
 
 ## [0.1.2] - 2026-11-28
 
+- Paquetage corrigé le 2026-11-29 sans recompilation : dossier CyAudioLab conservé, choix explicite de l’emplacement, réutilisation des binaires 0.1.2 et guide de déplacement des installations.
+
 - Moteurs officiels CyInstaller actualisés, vérifiés par SHA-256 avant utilisation.
 - Mode de distribution GitHub explicite sans clé ni signature Ed25519 ; migration manuelle documentée depuis les anciennes installations signées.
 - Installateur Windows, installateurs Linux .run et .deb produits sous WSL, archives portables et payloads de mise à jour Windows/Linux.

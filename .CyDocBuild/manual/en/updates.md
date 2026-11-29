@@ -7,18 +7,26 @@ order: 45
 previous: plugins
 next:
 kind: guide
-revision: 2
+revision: 3
 ---
 
 ## Choose a distribution {#packages}
 
 CyAudioLab 0.1.2 provides a Windows x64 setup and portable ZIP, plus Ubuntu 24.04 x86_64 `.run`, `.deb` and portable ZIP packages. Download from the [application release](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.2). Install the `.deb` with `sudo apt install ./CyAudioLab-0.1.2-linux-x64.deb`; make the `.run` executable and launch it directly. Keep the installed format for later updates. No publisher APT repository is added. Linux uses the system FFmpeg 6 libraries; portable packages do not install missing system prerequisites.
 
-## GitHub mode and private downloads {#trust}
+## Choose or change the installation folder {#location}
+
+Windows setup defaults to `%LOCALAPPDATA%/Programs/CyAudioLab`; the Linux `.run` defaults to `$HOME/.local/opt/CyAudioLab`. The final folder is the real application name, without an installer suffix. Both assistants allow another destination chosen by you, subject to write permissions. There is no requirement to use Program Files. The `.deb` keeps its existing APT-managed location `/opt/mrmybal.cyaudiolab`; choose `.run` when you need the installer's directory selection.
+
+The packaging correction keeps version 0.1.2 and its already validated application binaries. It does not move an existing installation, including one in a custom or suffixed folder. Its shortcuts and uninstall entry keep referring to that installation. Save and back up cases and application data before changing location. Use the installed copy's standard uninstall while retaining configuration and data, then run the verified setup into an available destination; restore models and logs from backup if needed. Do not rename an installed program folder or edit its receipt or registry records. A fresh setup refuses an unrelated nonempty target: make the canonical destination available through the supported uninstall procedure rather than inventing a new suffix.
+
+Portable copies retain their separate whole-folder move procedure below.
+
+## GitHub mode and downloads {#trust}
 
 This release explicitly uses CyInstaller **GitHub mode**: the configured repository, HTTPS and SHA-256 hashes protect transfer and file integrity. It has no Ed25519 release signature or signing key. A checksum is not an independent cryptographic publisher signature.
 
-The distribution repository is private. Authorized users can sign in to download the offline packages. CyInstaller's online checks and downloads use unauthenticated requests, so they cannot retrieve private assets. No GitHub token is stored in CyAudioLab. Until the configured assets are readable anonymously, download each new offline package through your authorized GitHub session and install it manually.
+The release files are now public and readable without signing in. CyInstaller's online checks and downloads use unauthenticated requests to the configured repository; no GitHub token is stored in CyAudioLab. If access is restricted in the future, online updates will fail and you will need to obtain verified offline packages through an authorized session.
 
 ## Migrate an Ed25519 installation {#migration}
 
@@ -35,7 +43,7 @@ For an older portable copy, extract 0.1.2 into a separate empty folder. Copy onl
 
 **Help → Check for updates** opens the CyInstaller window from this copy's `_cyinstall/` directory. It handles checking, downloading, verifying and applying; the application remains usable if you select Later. Save your work and accept normal closure when applying. The new application handles `--cy-updated-from` and confirms successful startup after initialization. Failed checks are shown as errors, not as “up to date”.
 
-The private-repository limitation applies to the update window too. On an accessible feed, updates preserve the declared data folders and reject files with an incorrect SHA-256. CyInstaller retains one previous managed program version for rollback when available. Keep an external backup of evidence and cases regardless of program rollback.
+Updates preserve the declared data folders and reject files with an incorrect SHA-256. CyInstaller retains one previous managed program version for rollback when available. Keep an external backup of evidence and cases regardless of program rollback.
 
 ## Move a portable copy {#portable}
 
