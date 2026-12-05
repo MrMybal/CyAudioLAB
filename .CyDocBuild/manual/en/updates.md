@@ -4,21 +4,21 @@ title: Install, update and move a portable copy
 description: Choose a package, retain your data and migrate from the older signed release.
 section: Reference
 order: 45
-previous: plugins
+previous: mcp
 next:
 kind: guide
-revision: 3
+revision: 4
 ---
 
 ## Choose a distribution {#packages}
 
-CyAudioLab 0.1.2 provides a Windows x64 setup and portable ZIP, plus Ubuntu 24.04 x86_64 `.run`, `.deb` and portable ZIP packages. Download from the [application release](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.2). Install the `.deb` with `sudo apt install ./CyAudioLab-0.1.2-linux-x64.deb`; make the `.run` executable and launch it directly. Keep the installed format for later updates. No publisher APT repository is added. Linux uses the system FFmpeg 6 libraries; portable packages do not install missing system prerequisites.
+CyAudioLab 0.1.3 provides a Windows x64 setup and portable ZIP, plus Ubuntu 24.04 x86_64 `.run`, `.deb` and portable ZIP packages. Download from the [application release](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.3). Install the `.deb` with `sudo apt install ./CyAudioLab-0.1.3-linux-x64.deb`; make the `.run` executable and launch it directly. Keep the installed format for later updates. No publisher APT repository is added. Linux uses the system FFmpeg 6 libraries; portable packages do not install missing system prerequisites.
 
 ## Choose or change the installation folder {#location}
 
 Windows setup defaults to `%LOCALAPPDATA%/Programs/CyAudioLab`; the Linux `.run` defaults to `$HOME/.local/opt/CyAudioLab`. The final folder is the real application name, without an installer suffix. Both assistants allow another destination chosen by you, subject to write permissions. There is no requirement to use Program Files. The `.deb` keeps its existing APT-managed location `/opt/mrmybal.cyaudiolab`; choose `.run` when you need the installer's directory selection.
 
-The packaging correction keeps version 0.1.2 and its already validated application binaries. It does not move an existing installation, including one in a custom or suffixed folder. Its shortcuts and uninstall entry keep referring to that installation. Save and back up cases and application data before changing location. Use the installed copy's standard uninstall while retaining configuration and data, then run the verified setup into an available destination; restore models and logs from backup if needed. Do not rename an installed program folder or edit its receipt or registry records. A fresh setup refuses an unrelated nonempty target: make the canonical destination available through the supported uninstall procedure rather than inventing a new suffix.
+Version 0.1.3 is a rebuilt application update with embedded Code Mode and on-demand documentation in its MCP server. It does not move an existing installation, including one in a custom or suffixed folder. Its shortcuts and uninstall entry keep referring to that installation. Save and back up cases and application data before changing location. Use the installed copy's standard uninstall while retaining configuration and data, then run the verified setup into an available destination; restore models and logs from backup if needed. Do not rename an installed program folder or edit its receipt or registry records. A fresh setup refuses an unrelated nonempty target: make the canonical destination available through the supported uninstall procedure rather than inventing a new suffix.
 
 Portable copies retain their separate whole-folder move procedure below.
 
@@ -34,10 +34,10 @@ Version 0.1.0 was distributed with Ed25519 trust. A copy installed with that pol
 
 1. Save and close every case. Back up the case JSON, its assets, original recordings and application data outside the installation.
 2. Use the old copy's standard uninstall and **retain configuration and data**. Do not choose clean removal or data deletion. Windows data remains under `%APPDATA%/CyLabs/CyAudioLab`; Linux data remains under `${XDG_DATA_HOME:-$HOME/.local/share}/CyLabs/CyAudioLab`.
-3. Run the 0.1.2 offline installer as a fresh installation in the now-empty program directory. The application ID and data locations remain unchanged.
+3. Run the 0.1.3 offline installer as a fresh installation in the now-empty program directory. The application ID and data locations remain unchanged.
 4. Restore local models and logs from your backup if needed: a standard uninstall preserves configuration and case data, but removes folders classified as cache or logs. Restore only application data, never the old `_cyinstall/` state. Reopen a saved case and verify it before removing your backup.
 
-For an older portable copy, extract 0.1.2 into a separate empty folder. Copy only your `UserData/` and your case files as needed; do not copy the old `_cyinstall/`, receipt or executables. Keep the old copy and backup until the new one opens and verifies your cases. This is an explicit reinstall, not an automatic trust downgrade.
+For an older portable copy, extract 0.1.3 into a separate empty folder. Copy only your `UserData/` and your case files as needed; do not copy the old `_cyinstall/`, receipt or executables. Keep the old copy and backup until the new one opens and verifies your cases. This is an explicit reinstall, not an automatic trust downgrade.
 
 ## Update this copy {#update}
 

@@ -10,7 +10,7 @@
     <td width="400" align="center"></td>
     <td width="300" align="right" valign="top">
       <sub>Project license</sub><br><a href="LICENSE"><strong>MIT</strong></a><br>
-      <sub>Version</sub><br><a href="VERSION.md"><strong>0.1.2</strong></a><br>
+      <sub>Version</sub><br><a href="VERSION.md"><strong>0.1.3</strong></a><br>
       <strong>IN DEVELOPMENT</strong>
     </td>
   </tr>
@@ -20,7 +20,7 @@
 
 CyAudioLab is a C++20 toolkit for local audio investigation. Inspect a recording in the standalone application, embed its CyUI panels in a desktop tool, or link the audio engine directly from your own code.
 
-The desktop application targets Windows x64 and Ubuntu 24.04 x86_64. See the [version notes](VERSION.md) for the validated workflows and current limits.
+The desktop application targets Windows x64 and Ubuntu 24.04 x86_64. See the [version notes](VERSION.md) for the validated workflows and current limits. The optional [CyMCPSDK 0.8.0 integration](docs/mcp.md) adds on-demand discovery, categories, native paginated grep, documentation links and embedded Code Mode.
 
 [![CyAudioLab showing a waveform, spectrogram, spectrum and analysis controls](.CyDocBuild/assets/workbench.png)](.CyDocBuild/assets/workbench.png)
 
@@ -38,7 +38,7 @@ The desktop application targets Windows x64 and Ubuntu 24.04 x86_64. See the [ve
 
 ## Installation
 
-[Downloads 0.1.2](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.2): [Windows setup](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-setup.exe) · [Windows portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-portable.zip) · [Linux .run](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-setup.run) · [Linux .deb](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64.deb) · [Linux portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-portable.zip)
+[Downloads 0.1.3](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.3): [Windows setup](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-win-x64-setup.exe) · [Windows portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-win-x64-portable.zip) · [Linux .run](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-linux-x64-setup.run) · [Linux .deb](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-linux-x64.deb) · [Linux portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-linux-x64-portable.zip)
 
 Distribution uses explicit CyInstaller **GitHub mode**: HTTPS and SHA-256, with no cryptographic release signature. The release files are public and readable without signing in. Online update checks/downloads need assets readable without authentication; no token is embedded. Existing Ed25519 installations require the [manual migration](Documentation/Documentation.html#/en/updates/migration).
 
@@ -51,6 +51,8 @@ The desktop distributions include an offline installer and a portable ZIP for ea
 | `CyAudioLab::Core` | The C++20 engine and installed CMake package |
 | `CyAudioLab::UI` | Embeddable CyUI panels with Core |
 | `CyAudioLab::Tools` | Built-in analysis and processing plugins, built with CyDSP |
+| `CyAudioLab::MCP` | Optional discovery gateway with native grep and embedded Code Mode |
+| `CyAudioLabMCP` | Optional native MCP stdio server for host-selected audio sources |
 | `CyAudioLab` | Standalone SDL3 application with the CyModelHub client for shared models |
 
 ```sh

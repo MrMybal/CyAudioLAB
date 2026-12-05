@@ -1,0 +1,33 @@
+{
+  "code_mode": true,
+  "allow": ["audio.*", "analysis.*", "resources.read"],
+  "sources": {},
+  "plugin_libraries": [],
+  "max_decoded_samples": 16777216,
+  "page_size": 20,
+  "inline_bytes": 16384,
+  "result_bytes": 67108864,
+  "result_ttl_ms": 300000,
+  "documentation": {
+    "enabled": true,
+    "entries": [
+      {
+        "id": "ai-guide", "title": "CyAudioLab agent guide",
+        "uri": "cyaudiolab://documentation/ai", "kind": "ai",
+        "format": "markdown", "mime_type": "text/markdown", "language": "en",
+        "read_file": "Documentation/DocAI.md"
+      },
+      {
+        "id": "app-manual", "title": "CyAudioLab complete CyDoc manual",
+        "file": "Documentation/Documentation.html", "fragment": "/en/overview",
+        "kind": "app", "format": "cydoc", "mime_type": "text/html", "language": "en"
+      },
+      {
+        "id": "mcp-reference", "title": "CyAudioLab MCP integration and examples",
+        "uri": "cyaudiolab://documentation/mcp", "kind": "app",
+        "format": "markdown", "mime_type": "text/markdown", "language": "en",
+        "read_file": "docs/mcp.md"
+      }
+    ]
+  }
+}

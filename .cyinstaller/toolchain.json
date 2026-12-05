@@ -1,7 +1,7 @@
 {
   "repository": "MrMybal/CyInstaller",
-  "tag": "v0.1.0",
-  "sourceCommit": "410d520f2f7298f61f8046b27d1e7ce0f338a37a",
+  "tag": "v0.1.1",
+  "sourceCommit": "b2149473c697264626901beb02ce7b2764ddf949",
   "mode": "github",
   "windowsSdlSdk": {
     "repository": "libsdl-org/SDL",
@@ -10,7 +10,7 @@
     "sha256": "1ec3009655ee37b1f73e52b3b120acc5afd8abaf9532f3303b1bf1dfe91b5969"
   },
   "assets": {
-    "cyinstall-linux-x64.zip": "sha256:139e5720dc2ce44e4664db1a3dc7f549908bbeb104bcd263be435118ae92edd6",
-    "cyinstall-win-x64.zip": "sha256:d7101dea81fcc572ceb12033638ec3a2367d02dc5f28fe80424b25193e2ae43d"
+    "cyinstall-linux-x64.zip": "sha256:f68ec7cd9e1cbe5eead57ee4b7e6cebd81aba864c403c5a79cb21b5685a24043",
+    "cyinstall-win-x64.zip": "sha256:632306d210d023e36e6b81cf85e4d48d5c07d821b6f6d12c479eb441c2316f77"
   }
 }

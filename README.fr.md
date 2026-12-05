@@ -10,13 +10,18 @@
     <td width="400" align="center"></td>
     <td width="300" align="right" valign="top">
       <sub>Licence du projet</sub><br><a href="LICENSE"><strong>MIT</strong></a><br>
-      <sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.1.2</strong></a><br>
+      <sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.1.3</strong></a><br>
       <strong>EN DÉVELOPPEMENT</strong>
     </td>
   </tr>
 </table>
 
 <h1 align="center">CyAudioLab</h1>
+
+L’intégration optionnelle [CyMCPSDK 0.8.0](docs/mcp.fr.md) apporte la découverte
+à la demande, les catégories, le grep natif paginé, les liens documentaires et
+le Code Mode embarqué. Le serveur natif `CyAudioLabMCP` utilise MCP sur stdio ;
+son activation est indépendante de l’application de bureau.
 
 CyAudioLab est un ensemble d’outils C++20 d’investigation audio locale. Analysez un enregistrement dans l’application autonome, intégrez ses panneaux CyUI dans un outil de bureau ou liez le moteur audio directement à votre code.
 
@@ -38,7 +43,7 @@ L’application de bureau cible Windows x64 et Ubuntu 24.04 x86_64. Les [notes d
 
 ## Installation
 
-[Téléchargements 0.1.2](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.2): [Windows setup](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-setup.exe) · [Windows portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-win-x64-portable.zip) · [Linux .run](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-setup.run) · [Linux .deb](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64.deb) · [Linux portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.2/CyAudioLab-0.1.2-linux-x64-portable.zip)
+[Téléchargements 0.1.3](https://github.com/MrMybal/CyAudioLAB/releases/tag/v0.1.3): [Windows setup](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-win-x64-setup.exe) · [Windows portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-win-x64-portable.zip) · [Linux .run](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-linux-x64-setup.run) · [Linux .deb](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-linux-x64.deb) · [Linux portable](https://github.com/MrMybal/CyAudioLAB/releases/download/v0.1.3/CyAudioLab-0.1.3-linux-x64-portable.zip)
 
 La distribution utilise explicitement le **mode GitHub** de CyInstaller : HTTPS et SHA-256, sans signature cryptographique de release. Les fichiers de release sont publics et accessibles sans connexion. Les mises à jour en ligne demandent des fichiers accessibles sans authentification ; aucun jeton n’est embarqué. Les installations Ed25519 existantes demandent une [migration manuelle](Documentation/Documentation.html#/fr/updates/migration).
 

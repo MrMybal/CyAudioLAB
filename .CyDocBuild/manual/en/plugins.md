@@ -5,9 +5,9 @@ description: Add analysis and processing tools, and keep cases reproducible.
 section: Reference
 order: 40
 previous: troubleshooting
-next: updates
+next: mcp
 kind: guide
-revision: 3
+revision: 4
 ---
 
 ## Built-in and external tools {#plugin-kinds}

@@ -1,25 +1,16 @@
-# CyAudioLab 0.1.2
+# CyAudioLab 0.1.3
 
 [English](VERSION.md)
 
 **En développement.** Le dépôt contient le moteur C++20, les panneaux CyUI intégrables et l’application de bureau autonome. Les builds Windows x64 et Ubuntu 24.04 x86_64 ont été testés localement, Linux étant compilé sous WSL. Les contrôles couvrent ouverture audio, analyse, enregistrement et réouverture du dossier, rejeu, export et lecture via une sortie SDL de test. Les installateurs et distributions portables sont testés dans des profils isolés ; le rendu Linux est exercé sous Xvfb.
 
-Correction du paquetage (2026-11-29) : les binaires et la version de l’application restent inchangés. Les installateurs autorisent explicitement un dossier personnalisé et conservent le dossier CyAudioLab ainsi que son parent habituel.
+## Changements de la version 0.1.3
 
-## Changements de la version 0.1.2
-
-- Moteurs officiels CyInstaller vérifiés par SHA-256 ; mode GitHub explicite sans clé de signature.
-- Installateur Windows, Linux .run/.deb et éditions portables ; aucun dépôt APT éditeur.
-- Réinstallation avec conservation des données pour les anciennes installations Ed25519 ; les fichiers de release sont désormais lisibles anonymement pour les mises à jour en ligne.
-
-Les fonctions suivantes, préparées avec la version 0.1.1, sont incluses :
-
-
-- Compilation native Ubuntu 24.04 x86_64 et paquetage d’un installateur Linux.
-- Correction de la suppression d’annotation qui conservait un identifiant emprunté après effacement de son stockage, ce qui pouvait corrompre l’historique du dossier.
-- Les éditions portables Windows et Linux conservent réglages, modèles locaux, plugins et journaux dans `UserData/` à côté de l’application. Extrayez toute l’archive dans un dossier accessible en écriture avant de lancer l’exécutable.
-- Accès aux modèles partagés par le client C++ CyModelHub, avec importation locale pour travailler hors ligne.
-- Manuel bilingue CyDoc 0.2.0 : tutoriels guidés, dépannage par symptôme, graphe d’investigation avec liens et schéma des fichiers du dossier.
+- Code Mode JavaScript embarqué activé dans le serveur MCP livré, sans Node.js ni shell.
+- Index documentaire à la demande activé ; guide IA et référence MCP lisibles explicitement, liens CyDoc adaptés à l’installation.
+- Découverte des fonctions et catégories, grep natif paginé, politiques, schémas, annulations et résultats privés conservés.
+- Serveur `CyAudioLabMCP` et configuration `mcp-host.json` inclus dans les paquets Windows/Linux, recompilés localement.
+- Les fonctions de bureau, modèles, plugins et dossiers d’enquête de 0.1.2 restent disponibles. La politique de mise à jour CyInstaller reste en mode GitHub.
 
 ## Limites actuelles
 

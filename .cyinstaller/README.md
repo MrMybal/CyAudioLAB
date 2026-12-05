@@ -5,8 +5,8 @@ Build and validate each native distribution with `scripts/package-windows.ps1` a
 Before a Windows/Linux GitHub release, assemble one common metadata set, rather than uploading two files named `update.json` or `cyinstaller.json`:
 
 ```powershell
-python scripts/prepare-release.py --windows build/dist/0.1.2/windows `
-  --linux build/dist/0.1.2/linux --out build/dist/0.1.2/publish `
+python scripts/prepare-release.py --windows build/dist/0.1.3/windows `
+  --linux build/dist/0.1.3/linux --out build/dist/0.1.3/publish `
   --engine PATH_TO_VERIFIED_CYINSTALL
 ```
 

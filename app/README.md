@@ -63,7 +63,7 @@ Construisez `cyinstall` et `cyinstall-ui` pour Linux depuis la même révision d
 ```bash
 bash scripts/package-linux.sh build/desktop /chemin/vers/cyinstall \
   build/dist/linux
-build/dist/linux/CyAudioLab-0.1.2-linux-x64-setup.run
+build/dist/linux/CyAudioLab-0.1.3-linux-x64-setup.run
 ```
 
 Le script produit les installateurs hors ligne, les paquets, le moteur, les métadonnées GitHub et les sommes SHA-256, sans signature de release. Le paquet s’appuie sur les bibliothèques FFmpeg 6 d’Ubuntu 24.04. CyInstaller identifie `libavformat60` comme prérequis. Les données CyAudioLab se trouvent sous `${XDG_DATA_HOME:-$HOME/.local/share}/CyLabs/CyAudioLab`. Depuis une installation gérée, **Aide → Rechercher des mises à jour** ouvre la fenêtre CyInstaller.
@@ -88,8 +88,12 @@ Pour la distribution en ligne, publiez ensemble les fichiers générés dans le 
 
 Dans une application existante, intégrer uniquement `CyAudioLab::Core` ou ajouter `CyAudioLab::UI` selon le [guide du module](../ui/README.md).
 
-## Distribution 0.1.2 et migration
+## Distribution 0.1.3 et migration
 
-Consultez [le guide bilingue de migration](../Documentation/Documentation.html#/fr/updates/migration). Les anciennes installations Ed25519 refusent une mise à jour ordinaire vers GitHub : sauvegarder, désinstaller en conservant les données, puis réinstaller le setup 0.1.2 dans le programme vide. Les fichiers de release sont désormais publics et lisibles sans authentification pour les mises à jour en ligne. Aucun jeton n’est embarqué.
+Consultez [le guide bilingue de migration](../Documentation/Documentation.html#/fr/updates/migration). Les anciennes installations Ed25519 refusent une mise à jour ordinaire vers GitHub : sauvegarder, désinstaller en conservant les données, puis réinstaller le setup 0.1.3 dans le programme vide. Les fichiers de release sont désormais publics et lisibles sans authentification pour les mises à jour en ligne. Aucun jeton n’est embarqué.
 
 Pour refaire uniquement le paquetage d’un build validé, ajoutez `-SkipBuild` au script Windows ou `--skip-build` avant les arguments du script Linux. Ces options exécutent la préparation Desktop et CyInstaller sans appeler le compilateur. La version et les binaires restent ceux du build fourni. Les assistants gardent le dossier normal `CyAudioLab`, sous le même parent par défaut, et permettent une destination personnalisée avec `install.allow_custom_dir: true`. Le `.deb` conserve son emplacement APT natif. Ne déplacez pas une installation gérée en renommant son dossier : suivez [la procédure de changement d’emplacement](../Documentation/Documentation.html#/fr/updates/location).
+
+## MCP dans la distribution 0.1.3
+
+Les paquets incluent CyAudioLabMCP et mcp-host.json avec Code Mode et index documentaire à la demande activés. Le client MCP stdio lance le serveur avec --config suivi du chemin de ce JSON. Les sources audio restent explicitement choisies par l’hôte. Voir [le guide MCP](../docs/mcp.fr.md). Pour compiler le Desktop, fournir également CYAUDIOLAB_CYMCP_SOURCE_DIR avec CyMCPSDK 0.8.0 ; CYMCP_BUILD_CODE_MODE=OFF conserve un build sans l’interpréteur.

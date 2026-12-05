@@ -5,9 +5,9 @@ description: Ajouter des outils d’analyse et de traitement en gardant les doss
 section: Référence
 order: 40
 previous: troubleshooting
-next: updates
+next: mcp
 kind: guide
-sourceRevision: 3
+sourceRevision: 4
 ---
 
 ## Outils intégrés et externes {#plugin-kinds}

@@ -1583,6 +1583,10 @@ int desktop(DesktopArgs args) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--version") {
+        std::printf("CyAudioLab %s\n", CYAUDIOLAB_VERSION_TEXT);
+        return 0;
+    }
     try {
         return desktop(parse_arguments(argc, argv));
     } catch (const std::exception& error) {

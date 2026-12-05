@@ -1,3 +1,37 @@
+# CyAudioLab agent guide
+
+## Optional MCP access
+
+CyAudioLab 0.1.3 includes CyAudioLabMCP with CyMCPSDK 0.8.0. Code Mode and the on-demand documentation index are enabled in the shipped mcp-host.json. Begin with
+`cy_tools_search({view:"categories"})`, then search the audio, analysis or
+processing category. Describe only the needed schema before calling the real
+operation through `cy_tools_call`. Every installed plugin remains searchable.
+
+`audio.sources` returns host-selected source IDs, not arbitrary paths. Probe a
+source to discover stream indices. Frame ranges are half-open. Processing returns
+data without altering originals or recording case evidence. Forensic findings
+remain measurements with interpretation limits.
+
+Use native `grep:{text,ignore_case,limit,context_lines}` on large call results.
+Continue with cy_resources_grep using the returned URI/cursor and identical
+options; never rerun the operation for another page. Follow resource manifests
+and chunks. Private retained results have a principal owner, quotas and TTL.
+
+When available, cy_tools_execute runs an async JavaScript body in the application.
+Chain `await tools.call(...)` and return only useful data. No Node, shell,
+implicit files or network are exposed. A failed script never replays completed
+operations. Without Code Mode use individual search/describe/call/resource tools.
+
+Discover optional guide/manual links with `cy_tools_search({view:"documentation"})`.
+The index contains metadata only. Read entries with readable:true using
+cy_resources_read; other links require a capable client reader. A CyDoc link
+alone does not expose every page. Never assume a link was downloaded.
+
+See docs/mcp.md or the explicitly registered cyaudiolab://documentation/mcp
+resource for configuration and examples. External CLIs use native MCP stdio.
+Unsupported dynamic attachment has no automatic fallback. CyInsight uses static
+trace names and no application payloads.
+
 # Documentation integration notes for coding assistants
 
 This file is for assistants working on the application's documentation. The human manual opens through Documentation.html. Do not import this file into its content, navigation or search index.
@@ -5,7 +39,7 @@ This file is for assistants working on the application's documentation. The huma
 ```json
 {
   "application": "CyAudioLab",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "entry": "Documentation.html",
   "manifest": "DocData/manifest.json",
   "defaultLocale": "en",

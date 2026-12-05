@@ -32,6 +32,12 @@ set(compiler_runtime)
 if(@consumer_forward_runtime@)
     list(APPEND compiler_runtime [==[-DCMAKE_MSVC_RUNTIME_LIBRARY=@CMAKE_MSVC_RUNTIME_LIBRARY@]==])
 endif()
+if(WIN32)
+    # Keep the parent's verified SDK tools when CTest runs outside an SDK prompt.
+    list(APPEND compiler_runtime
+        [==[-DCMAKE_RC_COMPILER=@CMAKE_RC_COMPILER@]==]
+        [==[-DCMAKE_MT=@CMAKE_MT@]==])
+endif()
 execute_process(COMMAND "${CMAKE_COMMAND}" -S [==[@CMAKE_CURRENT_SOURCE_DIR@/consumer]==] -B "${build}"
     --no-warn-unused-cli
     ${generator}

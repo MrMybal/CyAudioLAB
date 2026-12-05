@@ -1,5 +1,15 @@
 # Journal des versions
 
+## [0.1.3] - 2026-12-05
+
+- Code Mode embarqué et index documentaire à la demande activés dans la configuration livrée.
+- Binaires Windows/Linux reconstruits localement, serveur CyAudioLabMCP inclus dans les mises à jour.
+- Intégration de CyMCPSDK 0.8.0 : découverte complète des plugins,
+  catégories et comptes, grep natif paginé, documentation différée et Code Mode
+  JavaScript embarqué. Serveur MCP natif sur stdio pour les CLI.
+- Politiques, schémas, annulations et propriétaires des résultats conservés ;
+  traces CyInsight partagées et optionnelles, exemples et tests parallèles.
+
 ## [0.1.2] - 2026-11-28
 
 - Paquetage corrigé le 2026-11-29 sans recompilation : dossier CyAudioLab conservé, choix explicite de l’emplacement, réutilisation des binaires 0.1.2 et guide de déplacement des installations.
